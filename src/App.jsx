@@ -9,6 +9,8 @@ import AuthModal from './authmodel';
 import BookingModal from './bookingmodel';
 import GuideCard from './guidecart';
 import TourguideDashboard from './tourguideDashboard';
+import TourGuideDashboardInternal from './TourGuideDashboardInternal';
+import TourGuideKYC from './TourGuideKYC';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5003/api';
 
@@ -17,6 +19,10 @@ export default function App() {
     const isTravelerUser = (user) => {
       const role = user?.role?.toLowerCase?.() || '';
       return role === 'traveler' || role === 'tourist' || role === 'traveller';
+    };
+    const isGuideUser = (user) => {
+      const role = user?.role?.toLowerCase?.() || '';
+      return role === 'tour guide' || role === 'guide' || role === 'tourguide';
     };
     const [searchQuery, setSearchQuery] = useState('Hồ Chí Minh');
     const [selectedTag, setSelectedTag] = useState('');
@@ -47,7 +53,9 @@ export default function App() {
     const [bookingGuide, setBookingGuide] = useState(null);
     const [bookingSuccess, setBookingSuccess] = useState(false);
     const [language, setLanguage] = useState('vi');
+    const [showKYCFlow, setShowKYCFlow] = useState(false);
     const shouldShowTravelerDashboard = isTravelerUser(currentUser);
+    const shouldShowGuideDashboard = isGuideUser(currentUser);
     const t = translations[language];
 
     useEffect(() => {
@@ -185,11 +193,21 @@ export default function App() {
         setCurrentUser(data.user);
         setAlertMessage({ type: 'success', text: 'Tài khoản đã được kích hoạt thành công.' });
 
-        setTimeout(() => {
-          closeAuthModal();
-          setRegData({ fullName: '', email: '', password: '', role: 'traveler' });
-          setOtpInput('');
-        }, 1000);
+        // If user registered as guide, show KYC flow
+        if (regData.role === 'guide') {
+          setTimeout(() => {
+            closeAuthModal();
+            setShowKYCFlow(true);
+            setRegData({ fullName: '', email: '', password: '', role: 'traveler' });
+            setOtpInput('');
+          }, 1000);
+        } else {
+          setTimeout(() => {
+            closeAuthModal();
+            setRegData({ fullName: '', email: '', password: '', role: 'traveler' });
+            setOtpInput('');
+          }, 1000);
+        }
       } catch (error) {
         setAlertMessage({ type: 'error', text: error.message });
       } finally {
@@ -241,6 +259,10 @@ export default function App() {
       localStorage.removeItem('tcx43_user');
       setCurrentUser(null);
     };
+
+    const closeKYCFlow = () => {
+      setShowKYCFlow(false);
+    };
   
     const startBooking = (guide) => {
       setBookingGuide(guide);
@@ -281,8 +303,18 @@ export default function App() {
   
         {/* 3. TOURGUIDE DASHBOARD UI/UX */}
         {shouldShowTravelerDashboard && <TourguideDashboard t={t} />}
+        
+        {/* 4. GUIDE INTERNAL DASHBOARD */}
+        {shouldShowGuideDashboard && <TourGuideDashboardInternal />}
+        
+        {/* 5. KYC FLOW FOR NEW GUIDES */}
+        {showKYCFlow && (
+          <div className="fixed inset-0 z-50 bg-white">
+            <TourGuideKYC onClose={closeKYCFlow} />
+          </div>
+        )}
 
-        {/* 4. CÁCH THỨC HOẠT ĐỘNG */}
+        {/* 6. CÁCH THỨC HOẠT ĐỘNG */}
         <section id="how-it-works" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 scroll-mt-10">
           <div className="text-center max-w-3xl mx-auto space-y-4">
             <h3 className="font-bold text-3xl sm:text-4xl text-slate-800">
@@ -329,7 +361,7 @@ export default function App() {
           </div>
         </section>
   
-        {/* 5. DANH SÁCH HƯỚNG DẪN VIÊN */}
+        {/* 7. DANH SÁCH HƯỚNG DẪN VIÊN */}
         <section id="guides-section" className="bg-[#f0f9f4]/50 py-20 border-y border-emerald-100/40 scroll-mt-10">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             
@@ -373,7 +405,7 @@ export default function App() {
           </div>
         </section>
   
-        {/* 6. BANNER KHUYẾN KHÍCH GIA NHẬP */}
+        {/* 8. BANNER KHUYẾN KHÍCH GIA NHẬP */}
         <section className="bg-white py-16">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white rounded-3xl p-8 sm:p-16 relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-10 shadow-xl shadow-emerald-100">
@@ -394,7 +426,7 @@ export default function App() {
           </div>
         </section>
   
-        {/* 7. CHÂN TRANG */}
+        {/* 9. CHÂN TRANG */}
         <Footer t={t} />
   
         {/* 8. MODAL ĐĂNG NHẬP / ĐĂNG KÝ XÁC MINH OTP */}

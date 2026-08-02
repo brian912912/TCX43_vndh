@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Search, MapPin, Clock, Globe } from 'lucide-react';
-import { AutoComplete, DatePicker } from 'antd';
+import { MapPin, Clock, Globe } from 'lucide-react';
+import { DatePicker } from 'antd';
 import SearchFilterModal from './searchFilterModal';
 
 const { RangePicker } = DatePicker;

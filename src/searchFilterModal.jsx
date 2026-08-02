@@ -1,5 +1,5 @@
 import { Modal, Button } from 'antd';
-import { MapPin, X } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 
 export default function SearchFilterModal({ visible, onClose, searchQuery, t, locationOptions }) {
   const filterCategories = [

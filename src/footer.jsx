@@ -17,16 +17,16 @@ export default function Footer({ t }) {
             <h5 className="text-white font-bold mb-4 text-sm uppercase tracking-wider">{t.footerCategory}</h5>
             <ul className="space-y-2 text-sm">
               <li><a href="#guides-section" className="hover:text-white transition">{t.footerFindGuide}</a></li>
-              <li><a href="#" className="hover:text-white transition">{t.footerCulture}</a></li>
-              <li><a href="#" className="hover:text-white transition">{t.footerBlog}</a></li>
+              <li><button className="hover:text-white transition text-left bg-transparent border-none p-0 cursor-pointer">{t.footerCulture}</button></li>
+              <li><button className="hover:text-white transition text-left bg-transparent border-none p-0 cursor-pointer">{t.footerBlog}</button></li>
             </ul>
           </div>
           <div>
             <h5 className="text-white font-bold mb-4 text-sm uppercase tracking-wider">{t.footerCommunity}</h5>
             <ul className="space-y-2 text-sm">
-              <li><a href="#" className="hover:text-white transition">{t.footerRecruit}</a></li>
-              <li><a href="#" className="hover:text-white transition">{t.footerPrivacy}</a></li>
-              <li><a href="#" className="hover:text-white transition">{t.footerTerms}</a></li>
+              <li><button className="hover:text-white transition text-left bg-transparent border-none p-0 cursor-pointer">{t.footerRecruit}</button></li>
+              <li><button className="hover:text-white transition text-left bg-transparent border-none p-0 cursor-pointer">{t.footerPrivacy}</button></li>
+              <li><button className="hover:text-white transition text-left bg-transparent border-none p-0 cursor-pointer">{t.footerTerms}</button></li>
             </ul>
           </div>
           <div>
