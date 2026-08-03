@@ -1,6 +1,6 @@
-import { Star, MapPin, Languages } from 'lucide-react';
+import { Star, MapPin, Languages, MessageCircleMore } from 'lucide-react';
 
-export default function GuideCard({ guide, onSelect }) {
+export default function GuideCard({ guide, onSelect, onOpenDirectChat }) {
     return (
       <div className="bg-white rounded-3xl overflow-hidden border border-emerald-100 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition duration-300 flex flex-col justify-between">
         <div>
@@ -46,7 +46,15 @@ export default function GuideCard({ guide, onSelect }) {
           </div>
         </div>
   
-        <div className="px-5 pb-5 pt-1">
+        <div className="px-5 pb-5 pt-1 space-y-2">
+          <button
+            type="button"
+            onClick={() => onOpenDirectChat?.(guide)}
+            className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-2xl text-sm transition-all duration-200"
+          >
+            <MessageCircleMore size={16} />
+            Chat trực tiếp
+          </button>
           <button 
             onClick={() => onSelect(guide)} 
             className="w-full bg-slate-50 hover:bg-emerald-500 text-emerald-700 hover:text-white font-bold py-3 rounded-2xl text-sm transition-all duration-200"

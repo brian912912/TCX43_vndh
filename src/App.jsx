@@ -11,6 +11,8 @@ import GuideCard from './guidecart';
 import TourguideDashboard from './tourguideDashboard';
 import TourGuideDashboardInternal from './TourGuideDashboardInternal';
 import TourGuideKYC from './TourGuideKYC';
+import Chatbox from './chatbox';
+import DirectChatPanel from './directChatPanel';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5003/api';
 
@@ -48,10 +50,13 @@ export default function App() {
     const [otpTimer, setOtpTimer] = useState(0);
     const [alertMessage, setAlertMessage] = useState({ type: '', text: '' });
     const [isLoading, setIsLoading] = useState(false);
+    const [isInitialLoading, setIsInitialLoading] = useState(true);
+    const [isSearching, setIsSearching] = useState(false);
   
     // Trạng thái Đặt lịch (Booking)
     const [bookingGuide, setBookingGuide] = useState(null);
     const [bookingSuccess, setBookingSuccess] = useState(false);
+    const [activeDirectChatGuide, setActiveDirectChatGuide] = useState(null);
     const [language, setLanguage] = useState('vi');
     const [showKYCFlow, setShowKYCFlow] = useState(false);
     const shouldShowTravelerDashboard = isTravelerUser(currentUser);
@@ -70,6 +75,13 @@ export default function App() {
           localStorage.removeItem('tcx43_token');
         }
       }
+    }, []);
+
+    useEffect(() => {
+      const timer = setTimeout(() => {
+        setIsInitialLoading(false);
+      }, 1800);
+      return () => clearTimeout(timer);
     }, []);
   
     // Bộ đếm đếm ngược cho OTP
@@ -92,12 +104,20 @@ export default function App() {
     const handleTagClick = (tag) => {
       const nextTag = selectedTag === tag ? '' : tag;
       setSelectedTag(nextTag);
-      filterGuides(searchQuery, nextTag);
+      setIsSearching(true);
+      setTimeout(() => {
+        filterGuides(searchQuery, nextTag);
+        setIsSearching(false);
+      }, 1200);
     };
   
     const handleSearchSubmit = (e) => {
-      e.preventDefault();
-      filterGuides(searchQuery, selectedTag);
+      if (e) e.preventDefault();
+      setIsSearching(true);
+      setTimeout(() => {
+        filterGuides(searchQuery, selectedTag);
+        setIsSearching(false);
+      }, 1200);
     };
   
     const filterGuides = (query, tag) => {
@@ -268,6 +288,10 @@ export default function App() {
       setBookingGuide(guide);
       setBookingSuccess(false);
     };
+
+    const openDirectChat = (guide) => {
+      setActiveDirectChatGuide(guide);
+    };
   
     const confirmBooking = (e) => {
       e.preventDefault();
@@ -280,6 +304,55 @@ export default function App() {
   
     return (
       <div className="flex flex-col min-h-screen bg-[#f7fbf8] text-slate-800 antialiased font-sans">
+        {isInitialLoading && (
+          <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-emerald-950/40 backdrop-blur-md transition-all duration-500 ease-out">
+            <div className="bg-white/90 backdrop-blur-lg p-8 rounded-[40px] shadow-2xl border border-emerald-100 flex flex-col items-center max-w-sm w-full mx-4 text-center transform scale-100 animate-in fade-in zoom-in-95 duration-300">
+              <div className="w-48 h-48 mb-6 overflow-hidden rounded-3xl bg-emerald-50/50 flex items-center justify-center p-2">
+                <img 
+                  src="/Traveler.gif" 
+                  alt="Loading..." 
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <h3 className="text-xl font-bold text-slate-800 mb-2">
+                Global Friend
+              </h3>
+              <p className="text-sm font-medium text-slate-500 animate-pulse font-sans">
+                {t.loadingInitial}
+              </p>
+              <div className="mt-6 flex gap-1.5 justify-center items-center">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-bounce" style={{ animationDelay: '0ms' }}></span>
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-bounce" style={{ animationDelay: '150ms' }}></span>
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-bounce" style={{ animationDelay: '300ms' }}></span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {isSearching && (
+          <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-emerald-950/40 backdrop-blur-md transition-all duration-500 ease-out">
+            <div className="bg-white/90 backdrop-blur-lg p-8 rounded-[40px] shadow-2xl border border-emerald-100 flex flex-col items-center max-w-sm w-full mx-4 text-center transform scale-100 animate-in fade-in zoom-in-95 duration-300">
+              <div className="w-48 h-48 mb-6 overflow-hidden rounded-3xl bg-emerald-50/50 flex items-center justify-center p-2">
+                <img 
+                  src="/Traveler.gif" 
+                  alt="Searching..." 
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <h3 className="text-xl font-bold text-slate-800 mb-2">
+                Global Friend
+              </h3>
+              <p className="text-sm font-medium text-slate-500 animate-pulse font-sans">
+                {t.loadingSearch}
+              </p>
+              <div className="mt-6 flex gap-1.5 justify-center items-center">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-bounce" style={{ animationDelay: '0ms' }}></span>
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-bounce" style={{ animationDelay: '150ms' }}></span>
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-bounce" style={{ animationDelay: '300ms' }}></span>
+              </div>
+            </div>
+          </div>
+        )}
         
         {/* 1. THANH ĐIỀU HƯỚNG */}
         <Navbar 
@@ -397,6 +470,7 @@ export default function App() {
                     key={guide.id} 
                     guide={guide} 
                     onSelect={startBooking} 
+                    onOpenDirectChat={openDirectChat}
                   />
                 ))}
               </div>
@@ -463,6 +537,18 @@ export default function App() {
           bookingSuccess={bookingSuccess}
           isLoading={isLoading}
         />
+
+        {/* 10. CHATBOX AI TƯ VẤN KHÁCH HÀNG */}
+        <Chatbox />
+
+        {activeDirectChatGuide && (
+          <DirectChatPanel
+            guide={activeDirectChatGuide}
+            currentUser={currentUser}
+            onClose={() => setActiveDirectChatGuide(null)}
+            t={t}
+          />
+        )}
   
       </div>
     );

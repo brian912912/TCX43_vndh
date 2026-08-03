@@ -72,6 +72,8 @@ export default function Hero({ searchQuery, onSearchChange, selectedTag, onTagCl
                     visible={filterModalVisible}
                     onClose={() => setFilterModalVisible(false)}
                     searchQuery={searchQuery}
+                    onSearchChange={onSearchChange}
+                    onSearchSubmit={onSearchSubmit}
                     t={t}
                     locationOptions={locationOptions}
                   />
@@ -91,7 +93,7 @@ export default function Hero({ searchQuery, onSearchChange, selectedTag, onTagCl
                       onBlur={() => setActiveField(null)}
                       className="w-full rounded-3xl border-none bg-transparent px-4 py-3 text-slate-700 font-semibold"
                       placeholder={[t.heroDateStart, t.heroDateEnd]}
-                      dropdownClassName="animated-dropdown"
+                      classNames={{ popup: { root: "animated-dropdown" } }}
                       picker="date"
                       format="DD/MM/YYYY"
                       showTime={false}

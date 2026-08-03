@@ -1,7 +1,7 @@
 import { Modal, Button } from 'antd';
 import { MapPin } from 'lucide-react';
 
-export default function SearchFilterModal({ visible, onClose, searchQuery, t, locationOptions }) {
+export default function SearchFilterModal({ visible, onClose, searchQuery, onSearchChange, onSearchSubmit, t, locationOptions }) {
   const filterCategories = [
     {
       key: 'type',
@@ -55,20 +55,29 @@ export default function SearchFilterModal({ visible, onClose, searchQuery, t, lo
           }}>
             Đóng
           </Button>
-          <Button type="primary" style={{ 
-            backgroundColor: '#10b981', 
-            borderRadius: '24px',
-            height: '44px',
-            fontSize: '14px',
-            fontWeight: '600'
-          }}>
+          <Button 
+            type="primary" 
+            onClick={(e) => {
+              if (onSearchSubmit) {
+                onSearchSubmit(e);
+              }
+              onClose();
+            }}
+            style={{ 
+              backgroundColor: '#10b981', 
+              borderRadius: '24px',
+              height: '44px',
+              fontSize: '14px',
+              fontWeight: '600'
+            }}
+          >
             Tìm kiếm
           </Button>
         </div>
       }
       width={680}
       style={{ top: '20px' }}
-      bodyStyle={{ maxHeight: '70vh', overflowY: 'auto' }}
+      styles={{ body: { maxHeight: '70vh', overflowY: 'auto' } }}
     >
       {/* Location Selector */}
       <div className="mb-8 pb-6 border-b border-slate-200">
@@ -81,6 +90,7 @@ export default function SearchFilterModal({ visible, onClose, searchQuery, t, lo
         <div className="relative">
           <select 
             value={searchQuery}
+            onChange={onSearchChange}
             className="w-full px-4 py-3 rounded-2xl border border-emerald-200 bg-white text-slate-800 font-semibold text-base focus:outline-none focus:ring-2 focus:ring-emerald-200 appearance-none cursor-pointer"
             style={{ paddingRight: '40px' }}
           >

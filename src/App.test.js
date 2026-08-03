@@ -84,4 +84,11 @@ describe("traveler dashboard visibility", () => {
     fireEvent.click(toggle);
     expect(screen.getByText(/how it works/i)).toBeInTheDocument();
   });
+
+  test("opens the direct guide chat panel from a guide card", () => {
+    render(<App />);
+    const chatButtons = screen.getAllByRole("button", { name: /chat trực tiếp/i });
+    fireEvent.click(chatButtons[0]);
+    expect(screen.getByText(/chat trực tiếp với/i)).toBeInTheDocument();
+  });
 });
