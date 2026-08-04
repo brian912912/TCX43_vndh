@@ -94,8 +94,8 @@ export default function Chatbox() {
         {
           id: `bot-${Date.now()}`,
           role: 'model',
-          content: data.reply,
-          isSimulation: data.isSimulation,
+          content: data.reply || 'Xin lỗi, tôi chưa nhận được phản hồi từ máy chủ.',
+          isError: data.error || false,
           timestamp: new Date().toISOString()
         }
       ]);
@@ -106,7 +106,7 @@ export default function Chatbox() {
         {
           id: `error-${Date.now()}`,
           role: 'model',
-          content: 'Xin lỗi, tôi đã gặp sự cố kết nối tới máy chủ. Vui lòng kiểm tra lại kết nối mạng hoặc thử lại sau ít phút.',
+          content: 'Xin lỗi, hệ thống AI hiện đang gặp sự cố. Vui lòng thử lại sau.',
           isError: true,
           timestamp: new Date().toISOString()
         }
@@ -210,11 +210,6 @@ export default function Chatbox() {
                   }`}
                 >
                   {msg.content}
-                  {msg.isSimulation && (
-                    <div className="text-[9px] text-slate-400 mt-1 border-t border-slate-100 pt-1 font-mono">
-                      * Chế độ mô phỏng
-                    </div>
-                  )}
                 </div>
                 <span className="text-[9px] text-slate-400/80 mt-1 px-1">
                   {msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}

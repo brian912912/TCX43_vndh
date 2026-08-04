@@ -51,7 +51,9 @@ export default function DirectChatPanel({ guide, onClose, currentUser, t }) {
   }, [guide?.id, messages]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (typeof messagesEndRef.current?.scrollIntoView === 'function') {
+      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
   }, [messages]);
 
   useEffect(() => {
@@ -88,6 +90,21 @@ export default function DirectChatPanel({ guide, onClose, currentUser, t }) {
         }
       ]);
     }, 400);
+  };
+
+  const handleLocationError = (error) => {
+    let nextStatus = t?.chatLocationError || 'Không thể lấy vị trí, vui lòng thử lại';
+
+    if (error?.code === 1) {
+      nextStatus = 'Bạn đã từ chối quyền truy cập vị trí. Hãy bật lại trong trình duyệt.';
+    } else if (error?.code === 2) {
+      nextStatus = 'Không thể xác định vị trí hiện tại. Hãy thử lại sau.';
+    } else if (error?.code === 3) {
+      nextStatus = 'Đã hết thời gian lấy vị trí. Hãy thử lại.';
+    }
+
+    setIsSharingLocation(false);
+    setLocationStatus(nextStatus);
   };
 
   const handleToggleLocationShare = () => {
@@ -128,12 +145,8 @@ export default function DirectChatPanel({ guide, onClose, currentUser, t }) {
         setMessages((prev) => [...prev, locationMessage]);
         setLocationStatus(`${t?.chatLocationActive || 'Đang chia sẻ vị trí'} • ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
       },
-      (error) => {
-        console.error(error);
-        setIsSharingLocation(false);
-        setLocationStatus(t?.chatLocationError || 'Không thể lấy vị trí, vui lòng thử lại');
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 1000 }
+      handleLocationError,
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 1000 }
     );
   };
 

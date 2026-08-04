@@ -21,6 +21,10 @@ jest.mock("antd", () => {
   const AutoComplete = ({ children, ...props }) => (
     <div {...sanitizeProps(props)}>{children}</div>
   );
+  const Select = Object.assign(
+    ({ children, ...props }) => <select {...sanitizeProps(props)}>{children}</select>,
+    { Option: ({ children, ...props }) => <option {...sanitizeProps(props)}>{children}</option> }
+  );
   const DatePicker = {
     RangePicker,
   };
@@ -34,6 +38,7 @@ jest.mock("antd", () => {
     ),
     Input,
     AutoComplete,
+    Select,
     Modal: ({ children, visible, ...props }) =>
       visible ? <div {...sanitizeProps(props)}>{children}</div> : null,
     Upload: {
@@ -80,7 +85,7 @@ describe("traveler dashboard visibility", () => {
 
   test("can toggle to English from the navbar", () => {
     render(<App />);
-    const toggle = screen.getByRole("button", { name: /en|vi/i });
+    const toggle = screen.getByRole("button", { name: /language toggle/i });
     fireEvent.click(toggle);
     expect(screen.getByText(/how it works/i)).toBeInTheDocument();
   });
