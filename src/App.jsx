@@ -378,7 +378,7 @@ export default function App() {
         {shouldShowTravelerDashboard && <TourguideDashboard t={t} />}
         
         {/* 4. GUIDE INTERNAL DASHBOARD */}
-        {shouldShowGuideDashboard && <TourGuideDashboardInternal />}
+        {shouldShowGuideDashboard && <TourGuideDashboardInternal t={t} language={language} />}
         
         {/* 5. KYC FLOW FOR NEW GUIDES */}
         {showKYCFlow && (
@@ -471,6 +471,7 @@ export default function App() {
                     guide={guide} 
                     onSelect={startBooking} 
                     onOpenDirectChat={openDirectChat}
+                    t={t}
                   />
                 ))}
               </div>
@@ -539,7 +540,7 @@ export default function App() {
         />
 
         {/* 10. CHATBOX AI TƯ VẤN KHÁCH HÀNG */}
-        <Chatbox />
+        <Chatbox t={t} language={language} />
 
         {activeDirectChatGuide && (
           <DirectChatPanel

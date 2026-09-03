@@ -45,5 +45,8 @@
     "autoprefixer": "^10.5.4",
     "postcss": "^8.5.23",
     "tailwindcss": "^3.4.19"
+  },
+  "overrides": {
+    "@pmmmwh/react-refresh-webpack-plugin": "0.5.3"
   }
 }

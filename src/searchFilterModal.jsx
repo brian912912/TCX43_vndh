@@ -5,35 +5,35 @@ export default function SearchFilterModal({ visible, onClose, searchQuery, onSea
   const filterCategories = [
     {
       key: 'type',
-      label: t.filterByType || 'Theo loại du khách',
+      label: t?.filterByType || 'Theo loại du khách',
       options: [
-        { key: 'culture', label: t.optionCulture || '🏛️ Văn hóa địa phương' },
-        { key: 'food', label: t.optionFood || '🍜 Ẩm thực' },
-        { key: 'adventure', label: t.optionAdventure || '🏔️ Phiêu lưu / Thể thao' },
-        { key: 'family', label: t.optionFamily || '👨‍👩‍👧‍👦 Gia đình' },
-        { key: 'couple', label: t.optionCouple || '👫 Cặp đôi' },
-        { key: 'group', label: t.optionGroup || '👥 Nhóm bạn' },
-        { key: 'relax', label: t.optionRelax || '🌴 Thư giãn / Dã ngoại' },
+        { key: 'culture', label: t?.optionCulture || '🏛️ Văn hóa địa phương' },
+        { key: 'food', label: t?.optionFood || '🍜 Ẩm thực' },
+        { key: 'adventure', label: t?.optionAdventure || '🏔️ Phiêu lưu / Thể thao' },
+        { key: 'family', label: t?.optionFamily || '👨‍👩‍👧‍👦 Gia đình' },
+        { key: 'couple', label: t?.optionCouple || '👫 Cặp đôi' },
+        { key: 'group', label: t?.optionGroup || '👥 Nhóm bạn' },
+        { key: 'relax', label: t?.optionRelax || '🌴 Thư giãn / Dã ngoại' },
       ]
     },
     {
       key: 'trend',
-      label: t.filterByTrend || 'Theo xu hướng',
+      label: t?.filterByTrend || 'Theo xu hướng',
       options: [
-        { key: 'hot', label: t.optionHot || '🔥 Đang hot' },
-        { key: 'discover', label: t.optionDiscover || '✨ Khám phá mới' },
-        { key: 'offbeat', label: t.optionOffbeat || '🛤️ Off the beaten path' },
-        { key: 'heritage', label: t.optionHeritage || '📜 Lịch sử & Di tích' },
+        { key: 'hot', label: t?.optionHot || '🔥 Đang hot' },
+        { key: 'discover', label: t?.optionDiscover || '✨ Khám phá mới' },
+        { key: 'offbeat', label: t?.optionOffbeat || '🛤️ Off the beaten path' },
+        { key: 'heritage', label: t?.optionHeritage || '📜 Lịch sử & Di tích' },
       ]
     },
     {
       key: 'budget',
-      label: t.filterByBudget || 'Theo ngân sách',
+      label: t?.filterByBudget || 'Theo ngân sách',
       options: [
-        { key: 'budget', label: t.optionBudget || '💰 Giá rẻ' },
-        { key: 'value', label: t.optionValue || '💵 Tiết kiệm' },
-        { key: 'premium', label: t.optionPremium || '✨ Cao cấp' },
-        { key: 'luxury', label: t.optionLuxury || '👑 Luxury' },
+        { key: 'budget', label: t?.optionBudget || '💰 Giá rẻ' },
+        { key: 'value', label: t?.optionValue || '💵 Tiết kiệm' },
+        { key: 'premium', label: t?.optionPremium || '✨ Cao cấp' },
+        { key: 'luxury', label: t?.optionLuxury || '👑 Luxury' },
       ]
     }
   ];
@@ -42,7 +42,7 @@ export default function SearchFilterModal({ visible, onClose, searchQuery, onSea
     <Modal
       title={
         <div className="flex items-center gap-2 text-lg font-bold text-slate-800">
-          <span>Tìm kiếm</span>
+          <span>{t?.searchModalTitle || 'Tìm kiếm'}</span>
         </div>
       }
       open={visible}
@@ -53,7 +53,7 @@ export default function SearchFilterModal({ visible, onClose, searchQuery, onSea
             borderRadius: '24px',
             height: '44px'
           }}>
-            Đóng
+            {t?.modalClose || 'Đóng'}
           </Button>
           <Button 
             type="primary" 
@@ -71,7 +71,7 @@ export default function SearchFilterModal({ visible, onClose, searchQuery, onSea
               fontWeight: '600'
             }}
           >
-            Tìm kiếm
+            {t?.modalSearch || 'Tìm kiếm'}
           </Button>
         </div>
       }
@@ -84,7 +84,7 @@ export default function SearchFilterModal({ visible, onClose, searchQuery, onSea
         <div className="flex items-center gap-3 mb-3">
           <MapPin className="h-5 w-5 text-emerald-500" />
           <label className="text-sm font-bold text-slate-600 uppercase tracking-[0.22em]">
-            Địa điểm
+            {t?.modalLocationLabel || 'Địa điểm'}
           </label>
         </div>
         <div className="relative">

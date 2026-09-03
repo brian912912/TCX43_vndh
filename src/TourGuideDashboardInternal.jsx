@@ -19,15 +19,20 @@ import {
   XCircle,
   MessageSquare,
   DollarSign,
-  Star,
-  ShieldCheck,
-  Loader2
+  Star, 
+  ShieldCheck, 
+  Loader2,
+  ChevronLeft,
+  ChevronRight,
+  Sparkles,
+  Check
 } from 'lucide-react';
-import { Calendar as AntCalendar, Tabs, Table, Tag, Button, message } from 'antd';
+import { Tabs, Table, Tag, Button, message } from 'antd';
 import { getDashboardStats, getAvailability, toggleAvailability, getBookings, updateBookingStatus } from './services/api';
 import { io } from 'socket.io-client';
 
-export default function TourGuideDashboardInternal() {
+export default function TourGuideDashboardInternal({ t, language }) {
+  const tr = t || {};
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [liveReady, setLiveReady] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
@@ -37,13 +42,7 @@ export default function TourGuideDashboardInternal() {
   const [loadingStats, setLoadingStats] = useState(true);
   const [loadingAvailability, setLoadingAvailability] = useState(false);
   
-  // Availability calendar state
-  const currentMonth = new Date().getMonth() + 1;
-  const currentYear = new Date().getFullYear();
-  const [availabilityData, setAvailabilityData] = useState([]);
-  const [pendingAvailabilityUpdates, setPendingAvailabilityUpdates] = useState([]);
-  
-  // API data
+  // API data & state
   const [metrics, setMetrics] = useState([
     { label: 'New Requests', value: 0, icon: Bell, trend: '' },
     { label: 'Weekly Earnings', value: '$0', icon: DollarSign, trend: '' },
@@ -53,6 +52,16 @@ export default function TourGuideDashboardInternal() {
   
   const [bookings, setBookings] = useState([]);
 
+  // Availability calendar state & month/year view
+  const [calendarYear, setCalendarYear] = useState(new Date().getFullYear());
+  const [calendarMonth, setCalendarMonth] = useState(new Date().getMonth() + 1); // 1 to 12
+  const [availabilityData, setAvailabilityData] = useState([]);
+  const [pendingAvailabilityUpdates, setPendingAvailabilityUpdates] = useState([]);
+  
+  // Drag selection state
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragTargetStatus, setDragTargetStatus] = useState('available');
+
   // Fetch dashboard stats on mount
   useEffect(() => {
     fetchDashboardStats();
@@ -60,41 +69,33 @@ export default function TourGuideDashboardInternal() {
 
   // Socket.io connection setup
   useEffect(() => {
-    // Get guide ID from localStorage (assuming it's stored there after login)
     const user = JSON.parse(localStorage.getItem('tcx43_user') || '{}');
-    const currentGuideId = user.guideId; // This should be set after guide profile creation
+    const currentGuideId = user.guideId;
     
     if (currentGuideId) {
-      // Connect to Socket.io server
       const socketInstance = io('http://localhost:5003', {
         transports: ['websocket', 'polling'],
       });
       
-      // Join guide-specific room
       socketInstance.emit('join_guide_room', currentGuideId);
       
-      // Listen for new booking requests
       socketInstance.on('new_booking_request', (data) => {
-        // Show toast notification
         message.info({
           content: `New booking request from ${data.booking.touristId?.name || 'a tourist'}`,
           duration: 5,
         });
         
-        // Auto-increment NEW REQUESTS counter
         setMetrics(prev => prev.map(metric => 
           metric.label === 'New Requests' 
             ? { ...metric, value: metric.value + 1 }
             : metric
         ));
         
-        // Refresh bookings if on bookings tab
         if (activeTab === 'bookings' && bookingStatus === 'pending') {
           fetchBookings('pending');
         }
       });
       
-      // Cleanup on unmount
       return () => {
         socketInstance.emit('leave_guide_room', currentGuideId);
         socketInstance.disconnect();
@@ -108,13 +109,6 @@ export default function TourGuideDashboardInternal() {
       fetchBookings(bookingStatus);
     }
   }, [activeTab, bookingStatus]);
-
-  // Fetch availability when month/year changes or when calendar tab is active
-  useEffect(() => {
-    if (activeTab === 'calendar') {
-      fetchAvailability(currentMonth, currentYear);
-    }
-  }, [activeTab, currentMonth, currentYear]);
 
   const fetchDashboardStats = async () => {
     try {
@@ -149,7 +143,6 @@ export default function TourGuideDashboardInternal() {
       ]);
     } catch (error) {
       console.error('Failed to fetch dashboard stats:', error);
-      message.error('Failed to load dashboard statistics');
     } finally {
       setLoadingStats(false);
     }
@@ -158,10 +151,9 @@ export default function TourGuideDashboardInternal() {
   const fetchBookings = async (status) => {
     try {
       const response = await getBookings(status);
-      setBookings(response.data.bookings);
+      setBookings(response.data.bookings || []);
     } catch (error) {
       console.error('Failed to fetch bookings:', error);
-      message.error('Failed to load bookings');
     }
   };
 
@@ -169,8 +161,6 @@ export default function TourGuideDashboardInternal() {
     try {
       await updateBookingStatus(bookingId, newStatus);
       message.success(`Booking ${newStatus === 'upcoming' ? 'accepted' : 'declined'} successfully`);
-      
-      // Refresh bookings and stats
       fetchBookings(bookingStatus);
       fetchDashboardStats();
     } catch (error) {
@@ -179,11 +169,51 @@ export default function TourGuideDashboardInternal() {
     }
   };
 
+  // Handle global mouse up to stop drag selection
+  useEffect(() => {
+    const handleGlobalMouseUp = () => {
+      setIsDragging(false);
+    };
+    window.addEventListener('mouseup', handleGlobalMouseUp);
+    return () => window.removeEventListener('mouseup', handleGlobalMouseUp);
+  }, []);
+
+  const handlePrevMonth = () => {
+    if (calendarMonth === 1) {
+      setCalendarMonth(12);
+      setCalendarYear(calendarYear - 1);
+    } else {
+      setCalendarMonth(calendarMonth - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (calendarMonth === 12) {
+      setCalendarMonth(1);
+      setCalendarYear(calendarYear + 1);
+    } else {
+      setCalendarMonth(calendarMonth + 1);
+    }
+  };
+
+  const handleToday = () => {
+    const today = new Date();
+    setCalendarMonth(today.getMonth() + 1);
+    setCalendarYear(today.getFullYear());
+  };
+
+  // Fetch availability when month/year changes or when calendar tab is active
+  useEffect(() => {
+    if (activeTab === 'calendar') {
+      fetchAvailability(calendarMonth, calendarYear);
+    }
+  }, [activeTab, calendarMonth, calendarYear]);
+
   const fetchAvailability = async (month, year) => {
     try {
       setLoadingAvailability(true);
       const response = await getAvailability(month, year);
-      setAvailabilityData(response.data.availability);
+      setAvailabilityData(response.data.availability || []);
     } catch (error) {
       console.error('Failed to fetch availability:', error);
       message.error('Failed to load availability');
@@ -192,38 +222,105 @@ export default function TourGuideDashboardInternal() {
     }
   };
 
-  const handleDateClick = (date) => {
-    // Optimistic UI update
-    const dateStr = date.format('YYYY-MM-DD');
-    const existingRecord = availabilityData.find(
-      (record) => new Date(record.date).toISOString().split('T')[0] === dateStr
-    );
-    
-    const newStatus = existingRecord?.status === 'available' ? 'unavailable' : 'available';
-    
-    // Update local state immediately
-    const updatedAvailability = availabilityData.map((record) => {
-      const recordDateStr = new Date(record.date).toISOString().split('T')[0];
-      if (recordDateStr === dateStr) {
-        return { ...record, status: newStatus };
-      }
-      return record;
+  const getDateStatus = (dateStr) => {
+    const record = availabilityData.find((r) => {
+      const dStr = typeof r.date === 'string' ? r.date.split('T')[0] : new Date(r.date).toISOString().split('T')[0];
+      return dStr === dateStr;
     });
-    
-    if (!existingRecord) {
-      updatedAvailability.push({
-        date: new Date(dateStr),
-        status: newStatus,
+    return record?.status === 'available' ? 'available' : 'unavailable';
+  };
+
+  const updateSingleDateStatus = (dateStr, newStatus) => {
+    setAvailabilityData((prev) => {
+      const updated = [...prev];
+      const idx = updated.findIndex((r) => {
+        const rStr = typeof r.date === 'string' ? r.date.split('T')[0] : new Date(r.date).toISOString().split('T')[0];
+        return rStr === dateStr;
       });
-    }
-    
-    setAvailabilityData(updatedAvailability);
-    
-    // Add to pending updates for debounced API call
+      if (idx >= 0) {
+        updated[idx] = { ...updated[idx], status: newStatus };
+      } else {
+        updated.push({ date: dateStr, status: newStatus });
+      }
+      return updated;
+    });
+
     setPendingAvailabilityUpdates((prev) => [
       ...prev.filter((u) => u.date !== dateStr),
       { date: dateStr, status: newStatus },
     ]);
+  };
+
+  const handleDateMouseDown = (dateStr) => {
+    const currentStatus = getDateStatus(dateStr);
+    const targetStatus = currentStatus === 'available' ? 'unavailable' : 'available';
+    setDragTargetStatus(targetStatus);
+    setIsDragging(true);
+    updateSingleDateStatus(dateStr, targetStatus);
+  };
+
+  const handleDateMouseEnter = (dateStr) => {
+    if (isDragging) {
+      updateSingleDateStatus(dateStr, dragTargetStatus);
+    }
+  };
+
+  const handleBatchUpdate = (datesArray, newStatus) => {
+    setAvailabilityData((prev) => {
+      const updated = [...prev];
+      datesArray.forEach((dateStr) => {
+        const idx = updated.findIndex((r) => {
+          const rStr = typeof r.date === 'string' ? r.date.split('T')[0] : new Date(r.date).toISOString().split('T')[0];
+          return rStr === dateStr;
+        });
+        if (idx >= 0) {
+          updated[idx] = { ...updated[idx], status: newStatus };
+        } else {
+          updated.push({ date: dateStr, status: newStatus });
+        }
+      });
+      return updated;
+    });
+
+    const pendingItems = datesArray.map((dateStr) => ({ date: dateStr, status: newStatus }));
+    setPendingAvailabilityUpdates((prev) => [
+      ...prev.filter((p) => !datesArray.includes(p.date)),
+      ...pendingItems,
+    ]);
+  };
+
+  const getDaysInMonth = (month, year) => {
+    const totalDays = new Date(year, month, 0).getDate();
+    const daysArr = [];
+    for (let day = 1; day <= totalDays; day++) {
+      const dayStr = String(day).padStart(2, '0');
+      const monthStr = String(month).padStart(2, '0');
+      daysArr.push(`${year}-${monthStr}-${dayStr}`);
+    }
+    return daysArr;
+  };
+
+  const handleSelectWeekdays = () => {
+    const days = getDaysInMonth(calendarMonth, calendarYear);
+    const weekdays = days.filter((dateStr) => {
+      const dayOfWeek = new Date(dateStr).getDay();
+      return dayOfWeek >= 1 && dayOfWeek <= 5; // Mon-Fri
+    });
+    handleBatchUpdate(weekdays, 'available');
+  };
+
+  const handleSelectWeekends = () => {
+    const days = getDaysInMonth(calendarMonth, calendarYear);
+    const weekends = days.filter((dateStr) => {
+      const dayOfWeek = new Date(dateStr).getDay();
+      return dayOfWeek === 0 || dayOfWeek === 6; // Sun or Sat
+    });
+    handleBatchUpdate(weekends, 'available');
+  };
+
+  const handleClearMonth = () => {
+    const days = getDaysInMonth(calendarMonth, calendarYear);
+    handleBatchUpdate(days, 'unavailable');
   };
 
   // Debounced API call for availability updates
@@ -233,27 +330,26 @@ export default function TourGuideDashboardInternal() {
     const timer = setTimeout(async () => {
       try {
         await toggleAvailability(pendingAvailabilityUpdates);
-        message.success('Availability updated successfully');
+        message.success('Cập nhật lịch rảnh thành công');
         setPendingAvailabilityUpdates([]);
       } catch (error) {
         console.error('Failed to update availability:', error);
-        message.error('Failed to update availability');
-        // Revert optimistic updates on error
-        fetchAvailability(currentMonth, currentYear);
+        message.error('Lỗi khi cập nhật lịch rảnh');
+        fetchAvailability(calendarMonth, calendarYear);
       }
-    }, 500); // 500ms debounce
+    }, 400); // 400ms debounce
     
     return () => clearTimeout(timer);
-  }, [pendingAvailabilityUpdates, currentMonth, currentYear]);
+  }, [pendingAvailabilityUpdates, calendarMonth, calendarYear]);
 
   const navItems = [
-    { icon: LayoutDashboard, label: 'Overview', id: 'overview' },
-    { icon: Calendar, label: 'Availability Calendar', id: 'calendar' },
-    { icon: CalendarCheck, label: 'Bookings', id: 'bookings' },
-    { icon: Wallet, label: 'Wallet & Earnings', id: 'wallet' },
-    { icon: User, label: 'Profile & Tour Manager', id: 'profile' },
-    { icon: Bell, label: 'Notifications', id: 'notifications' },
-    { icon: Settings, label: 'Account Settings', id: 'settings' },
+    { icon: LayoutDashboard, label: tr.tgOverview || 'Overview', id: 'overview' },
+    { icon: Calendar, label: tr.tgCalendarTab || 'Availability Calendar', id: 'calendar' },
+    { icon: CalendarCheck, label: tr.tgBookingsTab || 'Bookings', id: 'bookings' },
+    { icon: Wallet, label: tr.tgWalletTab || 'Wallet & Earnings', id: 'wallet' },
+    { icon: User, label: tr.tgProfileTab || 'Profile & Tour Manager', id: 'profile' },
+    { icon: Bell, label: tr.tgNotificationsTab || 'Notifications', id: 'notifications' },
+    { icon: Settings, label: tr.tgSettingsTab || 'Account Settings', id: 'settings' },
   ];
 
   const bookingColumns = [
@@ -433,7 +529,7 @@ export default function TourGuideDashboardInternal() {
         {/* Header */}
         <header className="bg-white border-b border-slate-200 px-6 py-4">
           <div className="flex items-center justify-between">
-            <h1 className="text-2xl font-black text-slate-900">Tour Guide Dashboard</h1>
+            <h1 className="text-2xl font-black text-slate-900">{tr.tgHeaderTitle || 'Tour Guide Dashboard'}</h1>
             <div className="flex items-center gap-4">
               <button className="relative p-2 rounded-xl hover:bg-slate-100 transition-colors">
                 <BellIcon size={20} className="text-slate-600" />
@@ -487,56 +583,199 @@ export default function TourGuideDashboardInternal() {
                   label: (
                     <span className="flex items-center gap-2 font-semibold">
                       <Calendar size={16} />
-                      Availability Calendar
+                      {tr.tgCalendarTab || 'Availability Calendar'}
                     </span>
                   ),
                   children: (
-                    <div className="pb-6">
-                      <div className="mb-4 flex items-center justify-between">
-                        <p className="text-sm text-slate-600">
-                          Click or drag to toggle availability. Green = Available, Gray = Unavailable
-                        </p>
-                        <div className="flex items-center gap-4 text-xs">
-                          <div className="flex items-center gap-2">
-                            <div className="w-3 h-3 rounded bg-emerald-500"></div>
-                            <span>Available</span>
+                    <div className="pb-6 select-none">
+                      {/* Calendar Header with Navigation & Statistics */}
+                      <div className="mb-6 bg-slate-50 p-4 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-4">
+                        {/* Month / Year Navigator */}
+                        <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 shadow-sm">
+                            <button 
+                              onClick={handlePrevMonth} 
+                              className="p-2 hover:bg-slate-100 rounded-lg text-slate-600 transition"
+                              title="Tháng trước"
+                            >
+                              <ChevronLeft size={18} />
+                            </button>
+                            <span className="px-3 py-1 font-extrabold text-slate-800 text-base min-w-[140px] text-center capitalize">
+                              {new Date(calendarYear, calendarMonth - 1).toLocaleDateString(language === 'en' ? 'en-US' : 'vi-VN', { month: 'long', year: 'numeric' })}
+                            </span>
+                            <button 
+                              onClick={handleNextMonth} 
+                              className="p-2 hover:bg-slate-100 rounded-lg text-slate-600 transition"
+                              title="Tháng sau"
+                            >
+                              <ChevronRight size={18} />
+                            </button>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <div className="w-3 h-3 rounded bg-slate-200"></div>
-                            <span>Unavailable</span>
+
+                          <button 
+                            onClick={handleToday}
+                            className="px-3 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl transition shadow-sm"
+                          >
+                            {tr.tgToday || 'Hôm nay'}
+                          </button>
+                        </div>
+
+                        {/* Legend & Availability Count */}
+                        <div className="flex items-center gap-4 text-xs font-semibold">
+                          <div className="flex items-center gap-2 bg-emerald-50 text-emerald-800 border border-emerald-200/60 px-3 py-1.5 rounded-xl">
+                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                            <span>{tr.tgSelectedCount || 'Đã chọn:'} <strong className="text-emerald-700">{availabilityData.filter(r => r.status === 'available').length} {tr.tgAvailableDays || 'ngày rảnh'}</strong></span>
+                          </div>
+
+                          <div className="flex items-center gap-3 bg-white border border-slate-200 px-3 py-1.5 rounded-xl text-slate-600">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-3 h-3 rounded bg-emerald-500"></span>
+                              <span>{tr.tgStatusAvailable || 'Có thể làm việc'}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200">
+                              <span className="w-3 h-3 rounded bg-slate-200"></span>
+                              <span>{tr.tgStatusUnavailable || 'Bận'}</span>
+                            </div>
                           </div>
                         </div>
                       </div>
+
+                      {/* Quick Action Presets */}
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="font-bold text-slate-400 uppercase tracking-wider">{tr.tgQuickSelect || 'Chọn nhanh:'}</span>
+                          <button 
+                            onClick={handleSelectWeekdays}
+                            className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold rounded-xl border border-emerald-200/60 transition flex items-center gap-1"
+                          >
+                            <Sparkles size={12} /> {tr.tgWeekdaysBtn || 'T2 - T6 (Trong tuần)'}
+                          </button>
+                          <button 
+                            onClick={handleSelectWeekends}
+                            className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold rounded-xl border border-emerald-200/60 transition flex items-center gap-1"
+                          >
+                            <Sparkles size={12} /> {tr.tgWeekendsBtn || 'T7 - CN (Cuối tuần)'}
+                          </button>
+                          <button 
+                            onClick={handleClearMonth}
+                            className="px-3 py-1.5 bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 font-bold rounded-xl border border-slate-200 transition"
+                          >
+                            {tr.tgClearMonthBtn || 'Xóa chọn tháng này'}
+                          </button>
+                        </div>
+
+                        <p className="text-xs text-slate-500 font-medium">
+                          {tr.tgDragTip || '💡 Mẹo: Nhấn giữ chuột và kéo rê qua nhiều ngày để chọn nhanh hàng loạt ngày rảnh!'}
+                        </p>
+                      </div>
+
+                      {/* Drag-to-Select Calendar Grid */}
                       {loadingAvailability ? (
-                        <div className="flex items-center justify-center py-12">
-                          <Loader2 className="animate-spin text-slate-400" size={32} />
+                        <div className="flex items-center justify-center py-20 bg-slate-50 rounded-3xl border border-slate-200">
+                          <Loader2 className="animate-spin text-emerald-500" size={36} />
                         </div>
-                      ) : (
-                        <div className="tourguide-calendar">
-                          <AntCalendar 
-                            fullscreen={false}
-                            className="w-full"
-                            selectable
-                            onSelect={handleDateClick}
-                            dateFullCellRender={(date) => {
-                              const dateStr = date.format('YYYY-MM-DD');
-                              const record = availabilityData.find(
-                                (r) => new Date(r.date).toISOString().split('T')[0] === dateStr
-                              );
-                              const status = record?.status || 'unavailable';
-                              return (
-                                <div
-                                  className={`ant-picker-cell-inner ${
-                                    status === 'available' ? 'bg-emerald-100' : 'bg-slate-50'
-                                  }`}
-                                >
-                                  {date.date()}
-                                </div>
-                              );
-                            }}
-                          />
-                        </div>
-                      )}
+                      ) : (() => {
+                        const firstDayIndex = (new Date(calendarYear, calendarMonth - 1, 1).getDay() + 6) % 7;
+                        const daysInMonth = new Date(calendarYear, calendarMonth, 0).getDate();
+                        const prevMonthDays = new Date(calendarYear, calendarMonth - 1, 0).getDate();
+
+                        const daysList = [];
+
+                        for (let i = firstDayIndex - 1; i >= 0; i--) {
+                          daysList.push({ dayNum: prevMonthDays - i, isCurrentMonth: false });
+                        }
+
+                        const todayStr = new Date().toISOString().split('T')[0];
+                        for (let d = 1; d <= daysInMonth; d++) {
+                          const monthStr = String(calendarMonth).padStart(2, '0');
+                          const dayStr = String(d).padStart(2, '0');
+                          const dateStr = `${calendarYear}-${monthStr}-${dayStr}`;
+                          daysList.push({
+                            dayNum: d,
+                            dateStr,
+                            isCurrentMonth: true,
+                            isToday: dateStr === todayStr,
+                            status: getDateStatus(dateStr)
+                          });
+                        }
+
+                        const totalCells = Math.ceil(daysList.length / 7) * 7;
+                        const nextMonthPadding = totalCells - daysList.length;
+                        for (let n = 1; n <= nextMonthPadding; n++) {
+                          daysList.push({ dayNum: n, isCurrentMonth: false });
+                        }
+
+                        const weekHeader = language === 'en' 
+                          ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+                          : ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ Nhật'];
+
+                        return (
+                          <div className="border border-slate-200 rounded-3xl overflow-hidden shadow-sm bg-white">
+                            {/* Weekday Header */}
+                            <div className="grid grid-cols-7 bg-slate-100/80 border-b border-slate-200 text-center font-bold text-xs text-slate-600 py-3 uppercase tracking-wider">
+                              {weekHeader.map((w, idx) => (
+                                <div key={idx} className={idx >= 5 ? 'text-emerald-600' : ''}>{w}</div>
+                              ))}
+                            </div>
+
+                            {/* Days Grid */}
+                            <div className="grid grid-cols-7 gap-1.5 p-3 bg-slate-50/50 cursor-pointer">
+                              {daysList.map((cell, idx) => {
+                                if (!cell.isCurrentMonth) {
+                                  return (
+                                    <div 
+                                      key={idx} 
+                                      className="h-20 sm:h-24 p-2 bg-slate-100/40 border border-slate-200/50 rounded-2xl opacity-40 select-none flex flex-col justify-between"
+                                    >
+                                      <span className="text-xs font-semibold text-slate-400">{cell.dayNum}</span>
+                                    </div>
+                                  );
+                                }
+
+                                const isAvailable = cell.status === 'available';
+
+                                return (
+                                  <div
+                                    key={idx}
+                                    onMouseDown={() => handleDateMouseDown(cell.dateStr)}
+                                    onMouseEnter={() => handleDateMouseEnter(cell.dateStr)}
+                                    className={`h-20 sm:h-24 p-2.5 rounded-2xl border transition-all duration-150 select-none flex flex-col justify-between relative group ${
+                                      isAvailable
+                                        ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white border-emerald-400 shadow-md shadow-emerald-500/20 scale-[0.99] hover:scale-100'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300 hover:bg-slate-50'
+                                    } ${cell.isToday ? 'ring-2 ring-emerald-500 ring-offset-2' : ''}`}
+                                  >
+                                    <div className="flex items-center justify-between">
+                                      <span className={`text-sm font-black ${isAvailable ? 'text-white' : 'text-slate-800'}`}>
+                                        {cell.dayNum}
+                                      </span>
+                                      {cell.isToday && (
+                                        <span className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-md ${
+                                          isAvailable ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-700'
+                                        }`}>
+                                          {tr.tgToday || 'Hôm nay'}
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <div className="mt-auto flex items-center justify-between">
+                                      {isAvailable ? (
+                                        <span className="text-xs font-extrabold flex items-center gap-1 bg-white/20 backdrop-blur-xs px-2 py-0.5 rounded-lg text-white">
+                                          <Check size={12} className="stroke-[3]" /> {tr.tgAvailableBadge || 'Rảnh'}
+                                        </span>
+                                      ) : (
+                                        <span className="text-xs font-medium text-slate-400 group-hover:text-emerald-600 transition">
+                                          {tr.tgSelectAvailableHover || '+ Chọn rảnh'}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )
                 },

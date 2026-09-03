@@ -18,6 +18,11 @@ function formatTime(value) {
 }
 
 export default function DirectChatPanel({ guide, onClose, currentUser, t }) {
+  const welcomeText = (
+    t?.chatDirectWelcome ||
+    '{name} sẽ hỗ trợ bạn trao đổi lịch trình, địa điểm và các yêu cầu du lịch trong thời gian thực.'
+  ).replace('{name}', guide?.name || '');
+
   const [messages, setMessages] = useState(() => {
     if (!guide?.id) return [];
     const saved = localStorage.getItem(`gf_direct_chat_${guide.id}`);
@@ -33,14 +38,17 @@ export default function DirectChatPanel({ guide, onClose, currentUser, t }) {
       {
         id: `welcome-${guide.id}`,
         role: 'guide',
-        content: `${guide.name} sẽ hỗ trợ bạn trao đổi lịch trình, địa điểm và các yêu cầu du lịch trong thời gian thực.`,
+        content: welcomeText,
         timestamp: new Date().toISOString()
       }
     ];
   });
+
   const [draft, setDraft] = useState('');
   const [isSharingLocation, setIsSharingLocation] = useState(false);
-  const [locationStatus, setLocationStatus] = useState('Chưa chia sẻ vị trí');
+  const [locationStatus, setLocationStatus] = useState(
+    t?.chatDirectUnshared || 'Chưa chia sẻ vị trí'
+  );
   const messagesEndRef = useRef(null);
   const watchIdRef = useRef(null);
   const lastSharedRef = useRef(null);
@@ -79,13 +87,18 @@ export default function DirectChatPanel({ guide, onClose, currentUser, t }) {
     setMessages((prev) => [...prev, userMessage]);
     setDraft('');
 
+    const replyText = (
+      t?.chatDirectReply ||
+      '{name} đã nhận tin nhắn và sẽ phản hồi ngay trong cuộc trò chuyện này.'
+    ).replace('{name}', guide?.name || '');
+
     window.setTimeout(() => {
       setMessages((prev) => [
         ...prev,
         {
           id: `guide-${Date.now()}`,
           role: 'guide',
-          content: `${guide.name} đã nhận tin nhắn và sẽ phản hồi ngay trong cuộc trò chuyện này.`,
+          content: replyText,
           timestamp: new Date().toISOString()
         }
       ]);
@@ -96,11 +109,11 @@ export default function DirectChatPanel({ guide, onClose, currentUser, t }) {
     let nextStatus = t?.chatLocationError || 'Không thể lấy vị trí, vui lòng thử lại';
 
     if (error?.code === 1) {
-      nextStatus = 'Bạn đã từ chối quyền truy cập vị trí. Hãy bật lại trong trình duyệt.';
+      nextStatus = t?.chatDirectPermissionDenied || 'Bạn đã từ chối quyền truy cập vị trí. Hãy bật lại trong trình duyệt.';
     } else if (error?.code === 2) {
-      nextStatus = 'Không thể xác định vị trí hiện tại. Hãy thử lại sau.';
+      nextStatus = t?.chatDirectLocUnavailable || 'Không thể xác định vị trí hiện tại. Hãy thử lại sau.';
     } else if (error?.code === 3) {
-      nextStatus = 'Đã hết thời gian lấy vị trí. Hãy thử lại.';
+      nextStatus = t?.chatDirectLocTimeout || 'Đã hết thời gian lấy vị trí. Hãy thử lại.';
     }
 
     setIsSharingLocation(false);
@@ -132,11 +145,13 @@ export default function DirectChatPanel({ guide, onClose, currentUser, t }) {
         lastSharedRef.current = key;
 
         const mapsUrl = buildMapsUrl(latitude, longitude);
+        const locShareUserMsg = (t?.chatDirectUserShareLoc || '{name} đã chia sẻ vị trí hiện tại').replace('{name}', currentUser?.name || 'You');
+
         const locationMessage = {
           id: `location-${Date.now()}`,
           role: 'user',
           kind: 'location',
-          content: `${currentUser?.name || 'Bạn'} đã chia sẻ vị trí hiện tại`,
+          content: locShareUserMsg,
           coords: { latitude, longitude },
           mapsUrl,
           timestamp: new Date().toISOString()
@@ -182,7 +197,7 @@ export default function DirectChatPanel({ guide, onClose, currentUser, t }) {
                       </div>
                       <a href={message.mapsUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-white/10 px-2.5 py-1 text-[11px] underline">
                         <Navigation className="w-3.5 h-3.5" />
-                        Mở vị trí trên bản đồ
+                        {t?.chatDirectOpenMap || 'Mở vị trí trên bản đồ'}
                       </a>
                     </div>
                   ) : (

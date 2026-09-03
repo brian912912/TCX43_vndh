@@ -209,7 +209,7 @@ export default function AuthModal({
                       placeholder="000000" 
                       className="block w-full text-center text-3xl font-extrabold tracking-widest px-4 py-3 bg-slate-50 border-2 border-emerald-200 focus:border-emerald-500 rounded-2xl focus:outline-none transition"
                     />
-                    <p className="text-xs text-center text-slate-400 font-medium">{t.authOtpHint}: <span className="font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">123456</span></p>
+
                   </div>
   
                   <div className="flex items-center justify-between text-xs font-bold">

@@ -10,6 +10,32 @@ const userSchema = new mongoose.Schema({
   otp: { type: String },
   otpExpiresAt: { type: Date },
   isVerified: { type: Boolean, default: false },
+  // Guide Declaration & Profile Fields
+  nickname: { type: String, default: '' },
+  city: { type: String, default: '' },
+  bioQuote: { type: String, default: '' },
+  aboutMe: { type: String, default: '' },
+  hourlyRate: { type: Number, default: 25 },
+  depositRate: { type: Number, default: 30 }, // percentage: 0, 20, 30, 50
+  cancellationPolicy: { type: String, default: 'moderate', enum: ['flexible', 'moderate', 'strict'] },
+  certificates: [{
+    title: { type: String, required: true },
+    issuer: { type: String, default: '' },
+    year: { type: String, default: '' },
+    licenseNo: { type: String, default: '' },
+  }],
+  languages: [{
+    name: { type: String, required: true },
+    level: { type: String, default: 'Native' },
+  }],
+  specialties: [{ type: String }],
+  gallery: [{ type: String }],
+  bankDetails: {
+    bankName: { type: String, default: '' },
+    accountNumber: { type: String, default: '' },
+    accountHolder: { type: String, default: '' },
+    branch: { type: String, default: '' },
+  },
   createdAt: { type: Date, default: Date.now },
 }, { timestamps: true });
 

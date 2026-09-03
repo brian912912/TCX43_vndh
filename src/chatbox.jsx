@@ -1,22 +1,21 @@
 import { useState, useEffect, useRef } from 'react';
 import { MessageCircle, X, Send, Trash2, Sparkles } from 'lucide-react';
+import { translations } from './translations';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5003/api';
 
-const QUICK_PROMPTS = [
-  'Làm thế nào để tìm hướng dẫn viên?',
-  'Cách đăng ký tài khoản hướng dẫn viên?',
-  'Làm sao để đặt lịch tour?',
-  'Tôi muốn thuê HDV tại TP. Hồ Chí Minh'
-];
-
-export default function Chatbox() {
+export default function Chatbox({ t, language = 'vi' }) {
+  const activeT = t || translations[language] || translations.vi;
   const [isOpen, setIsOpen] = useState(false);
+
   const [messages, setMessages] = useState(() => {
     const saved = localStorage.getItem('gf_chat_history');
     if (saved) {
       try {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
       } catch (e) {
         console.error('Error parsing chat history:', e);
       }
@@ -25,14 +24,30 @@ export default function Chatbox() {
       {
         id: 'welcome',
         role: 'model',
-        content: 'Xin chào! Tôi là Trợ lý AI của Global Friend. Tôi có thể giúp gì cho bạn trong việc tìm kiếm hướng dẫn viên, đăng ký tài khoản hay lập kế hoạch chuyến đi hôm nay?',
+        content: activeT.chatWelcome,
         timestamp: new Date().toISOString()
       }
     ];
   });
+
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef(null);
+
+  // Update initial welcome message when language changes if chat hasn't progressed much
+  useEffect(() => {
+    setMessages((prev) => {
+      if (prev.length === 1 && prev[0].id === 'welcome') {
+        return [
+          {
+            ...prev[0],
+            content: activeT.chatWelcome
+          }
+        ];
+      }
+      return prev;
+    });
+  }, [language, activeT.chatWelcome]);
 
   useEffect(() => {
     localStorage.setItem('gf_chat_history', JSON.stringify(messages));
@@ -68,9 +83,7 @@ export default function Chatbox() {
     setIsLoading(true);
 
     try {
-      // Chuẩn hóa định dạng lịch sử gửi lên backend Express
-      // Backend mong muốn nhận mảng gồm các đối tượng có thuộc tính { role: 'user'|'model', content: 'string' }
-      const apiMessages = updatedHistory.map(msg => ({
+      const apiMessages = updatedHistory.map((msg) => ({
         role: msg.role,
         content: msg.content
       }));
@@ -80,33 +93,42 @@ export default function Chatbox() {
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ messages: apiMessages })
+        body: JSON.stringify({
+          messages: apiMessages,
+          language
+        })
       });
 
       if (!response.ok) {
-        throw new Error('Không thể kết nối với máy chủ AI.');
+        throw new Error(activeT.chatBotNoReply || 'Không thể kết nối với máy chủ AI.');
       }
 
       const data = await response.json();
 
-      setMessages(prev => [
+      setMessages((prev) => [
         ...prev,
         {
           id: `bot-${Date.now()}`,
           role: 'model',
-          content: data.reply || 'Xin lỗi, tôi chưa nhận được phản hồi từ máy chủ.',
+          content: data.reply || activeT.chatBotNoReply,
           isError: data.error || false,
           timestamp: new Date().toISOString()
         }
       ]);
     } catch (error) {
       console.error('Chat error:', error);
-      setMessages(prev => [
+      const isNetworkError =
+        error.message?.includes('Failed to fetch') || error.message?.includes('NetworkError');
+      const errorMessage = isNetworkError
+        ? activeT.chatErrorBackend
+        : activeT.chatErrorGeneric;
+
+      setMessages((prev) => [
         ...prev,
         {
           id: `error-${Date.now()}`,
           role: 'model',
-          content: 'Xin lỗi, hệ thống AI hiện đang gặp sự cố. Vui lòng thử lại sau.',
+          content: errorMessage,
           isError: true,
           timestamp: new Date().toISOString()
         }
@@ -117,12 +139,12 @@ export default function Chatbox() {
   };
 
   const handleClearChat = () => {
-    if (window.confirm('Bạn có chắc chắn muốn xóa lịch sử cuộc trò chuyện này?')) {
+    if (window.confirm(activeT.chatClearHistoryConfirm)) {
       const initialMessage = [
         {
           id: 'welcome',
           role: 'model',
-          content: 'Xin chào! Tôi là Trợ lý AI của Global Friend. Tôi có thể giúp gì cho bạn trong việc tìm kiếm hướng dẫn viên, đăng ký tài khoản hay lập kế hoạch chuyến đi hôm nay?',
+          content: activeT.chatWelcome,
           timestamp: new Date().toISOString()
         }
       ];
@@ -131,13 +153,20 @@ export default function Chatbox() {
     }
   };
 
+  const quickPrompts = activeT.chatQuickPrompts || [
+    'Làm thế nào để tìm hướng dẫn viên?',
+    'Cách đăng ký tài khoản hướng dẫn viên?',
+    'Làm sao để đặt lịch tour?',
+    'Tôi muốn thuê HDV tại TP. Hồ Chí Minh'
+  ];
+
   return (
     <>
-      {/* 1. Nút bong bóng chat (Floating Chat Bubble) */}
+      {/* 1. Floating Chat Bubble Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="fixed bottom-6 right-6 z-50 flex items-center justify-center w-14 h-14 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-2xl hover:scale-110 active:scale-95 transition-all duration-300 group focus:outline-none focus:ring-4 focus:ring-emerald-200"
-        title="Trợ lý AI tư vấn"
+        title={activeT.chatBubbleTitle || 'Trợ lý AI tư vấn'}
       >
         {isOpen ? (
           <X className="w-6 h-6 transition-transform duration-300 rotate-90" />
@@ -152,7 +181,7 @@ export default function Chatbox() {
         )}
       </button>
 
-      {/* 2. Khung cửa sổ trò chuyện (Chat Window) */}
+      {/* 2. Chat Window Panel */}
       <div
         className={`fixed bottom-24 right-6 z-50 w-[380px] sm:w-[400px] h-[550px] flex flex-col bg-white border border-emerald-100 rounded-[28px] shadow-2xl overflow-hidden transition-all duration-300 origin-bottom-right ${
           isOpen
@@ -160,7 +189,7 @@ export default function Chatbox() {
             : 'scale-90 opacity-0 pointer-events-none'
         }`}
       >
-        {/* Tiêu đề Khung Chat */}
+        {/* Chat Window Header */}
         <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white px-5 py-4 flex items-center justify-between shadow-md">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center border border-white/20">
@@ -168,11 +197,13 @@ export default function Chatbox() {
             </div>
             <div>
               <h3 className="font-bold text-sm leading-tight tracking-wide">
-                Global Friend AI
+                {activeT.chatTitle || 'Global Friend AI'}
               </h3>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="w-2 h-2 rounded-full bg-green-400 inline-block animate-pulse"></span>
-                <span className="text-[10px] text-emerald-100 font-medium">Trực tuyến</span>
+                <span className="text-[10px] text-emerald-100 font-medium">
+                  {activeT.chatStatusOnline || 'Trực tuyến'}
+                </span>
               </div>
             </div>
           </div>
@@ -180,7 +211,7 @@ export default function Chatbox() {
             <button
               onClick={handleClearChat}
               className="p-1.5 rounded-full hover:bg-white/10 text-emerald-100 hover:text-white transition duration-200"
-              title="Xóa lịch sử chat"
+              title={activeT.chatClearHistoryTitle || 'Xóa lịch sử chat'}
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -193,7 +224,7 @@ export default function Chatbox() {
           </div>
         </div>
 
-        {/* Nội dung tin nhắn */}
+        {/* Message Container */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-emerald-50/20 scrollbar-thin scrollbar-thumb-emerald-200">
           {messages.map((msg) => {
             const isBot = msg.role === 'model';
@@ -212,31 +243,47 @@ export default function Chatbox() {
                   {msg.content}
                 </div>
                 <span className="text-[9px] text-slate-400/80 mt-1 px-1">
-                  {msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                  {msg.timestamp
+                    ? new Date(msg.timestamp).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })
+                    : ''}
                 </span>
               </div>
             );
           })}
 
-          {/* Hiệu ứng Đang nhập... */}
+          {/* Loading Indicator */}
           {isLoading && (
             <div className="flex flex-col items-start">
               <div className="bg-white text-slate-700 px-4 py-3 rounded-2xl rounded-tl-none border border-emerald-50 shadow-sm flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce" style={{ animationDelay: '0ms' }}></span>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce" style={{ animationDelay: '150ms' }}></span>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce" style={{ animationDelay: '300ms' }}></span>
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce"
+                  style={{ animationDelay: '0ms' }}
+                ></span>
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce"
+                  style={{ animationDelay: '150ms' }}
+                ></span>
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce"
+                  style={{ animationDelay: '300ms' }}
+                ></span>
               </div>
             </div>
           )}
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Khung gợi ý nhanh */}
+        {/* Quick Prompts */}
         {messages.length <= 2 && (
           <div className="px-4 py-2 border-t border-emerald-100 bg-white">
-            <p className="text-[10px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">Gợi ý câu hỏi:</p>
+            <p className="text-[10px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">
+              {activeT.chatQuickPromptTitle || 'Gợi ý câu hỏi:'}
+            </p>
             <div className="flex flex-wrap gap-1.5">
-              {QUICK_PROMPTS.map((prompt, i) => (
+              {quickPrompts.map((prompt, i) => (
                 <button
                   key={i}
                   onClick={() => handleSend(prompt)}
@@ -249,7 +296,7 @@ export default function Chatbox() {
           </div>
         )}
 
-        {/* Form nhập tin nhắn */}
+        {/* Input Form */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -262,7 +309,7 @@ export default function Chatbox() {
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             disabled={isLoading}
-            placeholder="Nhập tin nhắn để tư vấn..."
+            placeholder={activeT.chatInputPlaceholder || 'Nhập tin nhắn để tư vấn...'}
             className="flex-1 bg-slate-50 border border-slate-100 rounded-xl px-3 py-2.5 text-xs text-slate-700 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:bg-white transition duration-200 font-sans"
           />
           <button

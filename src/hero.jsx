@@ -118,7 +118,7 @@ export default function Hero({ searchQuery, onSearchChange, selectedTag, onTagCl
             {/* Suggested Quick Tags */}
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 text-xs font-bold text-slate-400 pt-2">
               <span>{t.heroSuggestions}</span>
-              {["Văn hoá", "Ẩm thực", "Lịch sử", "Bãi biển", "Chụp ảnh"].map((tag) => (
+              {(t.heroTags || ["Văn hoá", "Ẩm thực", "Lịch sử", "Bãi biển", "Chụp ảnh"]).map((tag) => (
                 <button 
                   key={tag}
                   onClick={() => onTagClick(tag)}

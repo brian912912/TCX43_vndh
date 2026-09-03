@@ -26,30 +26,50 @@ const register = async (req, res) => {
 
   const normalizedEmail = String(email).trim().toLowerCase();
   const existingUser = await User.findOne({ email: normalizedEmail });
-  if (existingUser) {
+
+  // If the account exists and is already verified, block registration
+  if (existingUser && existingUser.isVerified) {
     return res.status(409).json({ message: 'Email already exists.' });
   }
 
   const otp = crypto.randomInt(100000, 999999).toString();
-  const user = await User.create({
-    name: name || fullName || normalizedEmail.split('@')[0],
-    email: normalizedEmail,
-    password,
-    role: normalizeRole(role),
-    otp,
-    otpExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
-    isVerified: false,
-  });
+  const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
+  let user;
+  if (existingUser && !existingUser.isVerified) {
+    // User exists but never verified — refresh OTP and resend email
+    existingUser.otp = otp;
+    existingUser.otpExpiresAt = otpExpiresAt;
+    existingUser.password = password; // update password in case they changed it
+    existingUser.name = name || fullName || existingUser.name;
+    existingUser.role = normalizeRole(role);
+    user = await existingUser.save();
+  } else {
+    user = await User.create({
+      name: name || fullName || normalizedEmail.split('@')[0],
+      email: normalizedEmail,
+      password,
+      role: normalizeRole(role),
+      otp,
+      otpExpiresAt,
+      isVerified: false,
+    });
+  }
+
+  let emailSent = false;
   try {
+    console.log(`[OTP] Sending OTP to: ${normalizedEmail}`);
     await sendOtpEmail({ email: normalizedEmail, otp });
+    emailSent = true;
+    console.log(`[OTP] Successfully sent to: ${normalizedEmail}`);
   } catch (emailError) {
-    console.error('Failed to send OTP email:', emailError);
+    console.error('Failed to send OTP email:', emailError.message);
   }
 
   return res.status(200).json({
-    message: 'Registration successful. OTP sent to email.',
-    otp,
+    message: emailSent
+      ? 'Registration successful. OTP sent to email.'
+      : 'Registration successful, but failed to send OTP email. Please try resending.',
     user: createUserPayload(user),
   });
 };
@@ -100,9 +120,25 @@ const login = async (req, res) => {
     return res.status(401).json({ message: 'Invalid credentials.' });
   }
 
-  const isMatch = await user.comparePassword(password);
+  // Guard: if stored password is not a valid bcrypt hash, reject safely
+  if (!user.password || !user.password.startsWith('$2')) {
+    return res.status(401).json({ message: 'Invalid credentials.' });
+  }
+
+  let isMatch = false;
+  try {
+    isMatch = await user.comparePassword(password);
+  } catch (err) {
+    console.error('Password comparison error:', err);
+    return res.status(401).json({ message: 'Invalid credentials.' });
+  }
+
   if (!isMatch) {
     return res.status(401).json({ message: 'Invalid credentials.' });
+  }
+
+  if (!user.isVerified) {
+    return res.status(403).json({ message: 'Account not verified. Please check your email for the OTP.' });
   }
 
   const token = user.getSignedJwtToken();
