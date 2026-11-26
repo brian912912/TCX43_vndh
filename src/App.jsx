@@ -1,7 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Search, Calendar, Sparkles, X } from 'lucide-react';
 import { translations } from './translations';
-import { INITIAL_GUIDES } from './data/guides';
 import Navbar from './navbar';
 import Hero from './hero';
 import Footer from './footer';
@@ -10,14 +9,31 @@ import BookingModal from './bookingmodel';
 import GuideCard from './guidecart';
 import TourguideDashboard from './tourguideDashboard';
 import TourGuideDashboardInternal from './TourGuideDashboardInternal';
-import TourGuideKYC from './TourGuideKYC';
+import AdminPaymentReview from './AdminPaymentReview';
 import Chatbox from './chatbox';
 import DirectChatPanel from './directChatPanel';
+import BookingWorkspace from './BookingWorkspace';
+import {
+  createBooking,
+  getBooking,
+  getPublicGuides,
+} from './services/api';
 
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5003/api';
+const API_URL = (process.env.REACT_APP_API_URL || 'http://localhost:5003/api').replace(/\/+$/, '');
+const normalizeSearch = (value) => String(value || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .replace(/đ/g, 'd')
+  .replace(/Đ/g, 'D')
+  .toLowerCase();
 
 export default function App() {
-    const [guides, setGuides] = useState(INITIAL_GUIDES);
+    const [guides, setGuides] = useState([]);
+    const [allGuides, setAllGuides] = useState([]);
+    const [guidesLoadError, setGuidesLoadError] = useState(false);
+    const [guidesErrorMessage, setGuidesErrorMessage] = useState('');
+    const [isLoadingGuides, setIsLoadingGuides] = useState(true);
+    const [guidesFetchAttempt, setGuidesFetchAttempt] = useState(0);
     const isTravelerUser = (user) => {
       const role = user?.role?.toLowerCase?.() || '';
       return role === 'traveler' || role === 'tourist' || role === 'traveller';
@@ -56,11 +72,15 @@ export default function App() {
     // Trạng thái Đặt lịch (Booking)
     const [bookingGuide, setBookingGuide] = useState(null);
     const [bookingSuccess, setBookingSuccess] = useState(false);
+    const [bookingError, setBookingError] = useState('');
+    const [paymentNotice, setPaymentNotice] = useState('');
+    const [activityRefreshKey, setActivityRefreshKey] = useState(0);
     const [activeDirectChatGuide, setActiveDirectChatGuide] = useState(null);
+    const [activeChatTravelerId, setActiveChatTravelerId] = useState(null);
     const [language, setLanguage] = useState('vi');
-    const [showKYCFlow, setShowKYCFlow] = useState(false);
     const shouldShowTravelerDashboard = isTravelerUser(currentUser);
     const shouldShowGuideDashboard = isGuideUser(currentUser);
+    const shouldShowAdminDashboard = currentUser?.role === 'admin';
     const t = translations[language];
 
     useEffect(() => {
@@ -75,6 +95,31 @@ export default function App() {
           localStorage.removeItem('tcx43_token');
         }
       }
+    }, []);
+
+    useEffect(() => {
+      const params = new URLSearchParams(window.location.search);
+      const paymentStatus = params.get('payment');
+      const bookingId = params.get('bookingId');
+      if (!paymentStatus) return;
+
+      if (paymentStatus === 'success' && bookingId) {
+        getBooking(bookingId)
+          .then((booking) => {
+            setPaymentNotice(
+              booking.depositStatus === 'paid'
+                ? `Thanh toán cọc ${new Intl.NumberFormat('vi-VN').format(booking.depositAmount)}₫ đã được máy chủ xác nhận.`
+                : 'Máy chủ chưa xác nhận giao dịch. Vui lòng làm mới sau khi quản trị viên đối chiếu.'
+            );
+          })
+          .catch((error) => {
+            setPaymentNotice(error.message || 'Không thể xác minh trạng thái thanh toán.');
+          });
+      } else {
+        setPaymentNotice('Giao dịch chưa được xác nhận. Bạn chưa bị ghi nhận đã thanh toán.');
+      }
+
+      window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`);
     }, []);
 
     useEffect(() => {
@@ -120,21 +165,67 @@ export default function App() {
       }, 1200);
     };
   
-    const filterGuides = (query, tag) => {
-      let filtered = INITIAL_GUIDES;
+    const filterGuides = useCallback((query, tag) => {
+      let filtered = allGuides;
       if (query.trim() !== '') {
-        const q = query.toLowerCase();
-        filtered = filtered.filter(g => 
-          g.name.toLowerCase().includes(q) || 
-          g.location.toLowerCase().includes(q) ||
-          g.tags.some(t => t.toLowerCase().includes(q))
-        );
+        const q = normalizeSearch(query);
+        filtered = filtered.filter((guide) => {
+          const searchableValues = [
+            guide.name,
+            guide.location,
+            ...(Array.isArray(guide.tags) ? guide.tags : []),
+            ...(Array.isArray(guide.languages) ? guide.languages : []),
+          ];
+          return searchableValues.some((value) =>
+            normalizeSearch(value).includes(q)
+          );
+        });
       }
       if (tag) {
-        filtered = filtered.filter(g => g.tags.includes(tag));
+        filtered = filtered.filter((guide) =>
+          Array.isArray(guide.tags) && guide.tags.includes(tag)
+        );
       }
       setGuides(filtered);
-    };
+    }, [allGuides]);
+
+    useEffect(() => {
+      let isCurrentRequest = true;
+
+      const loadGuides = async () => {
+        setIsLoadingGuides(true);
+        setGuidesLoadError(false);
+        setGuidesErrorMessage('');
+        try {
+          const fetchedGuides = await getPublicGuides();
+          if (!Array.isArray(fetchedGuides)) {
+            throw new Error('Invalid guides response: expected an array of guides');
+          }
+          if (isCurrentRequest) {
+            setAllGuides(fetchedGuides);
+          }
+        } catch (error) {
+          if (isCurrentRequest) {
+            console.error('Failed to fetch public guides:', error);
+            setGuidesLoadError(true);
+            setGuidesErrorMessage(error.message || 'Unknown API error');
+          }
+        } finally {
+          if (isCurrentRequest) {
+            setIsLoadingGuides(false);
+          }
+        }
+      };
+
+      loadGuides();
+      return () => {
+        isCurrentRequest = false;
+      };
+    }, [guidesFetchAttempt]);
+
+    useEffect(() => {
+      filterGuides(searchQuery, selectedTag);
+    }, [filterGuides, searchQuery, selectedTag]);
   
     const openAuthModal = (tab) => {
       setAuthTab(tab);
@@ -177,7 +268,7 @@ export default function App() {
         }
 
         setRegisterStep('otp');
-        setOtpTimer(300);
+        setOtpTimer(60);
         setAlertMessage({ type: 'success', text: data.message || 'Mã OTP đã được gửi đến email của bạn.' });
       } catch (error) {
         setAlertMessage({ type: 'error', text: error.message });
@@ -213,21 +304,11 @@ export default function App() {
         setCurrentUser(data.user);
         setAlertMessage({ type: 'success', text: 'Tài khoản đã được kích hoạt thành công.' });
 
-        // If user registered as guide, show KYC flow
-        if (regData.role === 'guide') {
-          setTimeout(() => {
-            closeAuthModal();
-            setShowKYCFlow(true);
-            setRegData({ fullName: '', email: '', password: '', role: 'traveler' });
-            setOtpInput('');
-          }, 1000);
-        } else {
-          setTimeout(() => {
-            closeAuthModal();
-            setRegData({ fullName: '', email: '', password: '', role: 'traveler' });
-            setOtpInput('');
-          }, 1000);
-        }
+        setTimeout(() => {
+          closeAuthModal();
+          setRegData({ fullName: '', email: '', password: '', role: 'traveler' });
+          setOtpInput('');
+        }, 1000);
       } catch (error) {
         setAlertMessage({ type: 'error', text: error.message });
       } finally {
@@ -280,26 +361,44 @@ export default function App() {
       setCurrentUser(null);
     };
 
-    const closeKYCFlow = () => {
-      setShowKYCFlow(false);
-    };
-  
     const startBooking = (guide) => {
       setBookingGuide(guide);
       setBookingSuccess(false);
+      setBookingError('');
     };
 
-    const openDirectChat = (guide) => {
+    const openDirectChat = (guide, travelerId = null) => {
       setActiveDirectChatGuide(guide);
+      setActiveChatTravelerId(travelerId);
     };
   
-    const confirmBooking = (e) => {
+    const confirmBooking = async (e, bookingDetails) => {
       e.preventDefault();
+      if (!currentUser) {
+        setBookingError('Vui lòng đăng nhập bằng tài khoản khách để đặt lịch.');
+        return;
+      }
+      if (!isTravelerUser(currentUser)) {
+        setBookingError('Chỉ tài khoản khách du lịch mới có thể đặt lịch.');
+        return;
+      }
+      if (!bookingGuide) return;
+
       setIsLoading(true);
-      setTimeout(() => {
-        setIsLoading(false);
+      setBookingError('');
+      try {
+        await createBooking({
+          guideId: bookingGuide.id,
+          ...bookingDetails,
+          startDate: new Date(bookingDetails.startDate).toISOString(),
+        });
+        setActivityRefreshKey((key) => key + 1);
         setBookingSuccess(true);
-      }, 1200);
+      } catch (error) {
+        setBookingError(error.message || 'Không thể gửi yêu cầu đặt lịch.');
+      } finally {
+        setIsLoading(false);
+      }
     };
   
     return (
@@ -363,6 +462,22 @@ export default function App() {
           setLanguage={setLanguage}
           t={t}
         />
+
+        {paymentNotice && (
+          <div role="status" className="mx-auto mt-4 w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+            <p className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900">
+              {paymentNotice}
+            </p>
+          </div>
+        )}
+
+        {(shouldShowTravelerDashboard || shouldShowGuideDashboard) && (
+          <BookingWorkspace
+            currentUser={currentUser}
+            onOpenChat={openDirectChat}
+            refreshKey={activityRefreshKey}
+          />
+        )}
   
         {/* 2. KHU VỰC HERO BANNER */}
         <Hero 
@@ -378,14 +493,19 @@ export default function App() {
         {shouldShowTravelerDashboard && <TourguideDashboard t={t} />}
         
         {/* 4. GUIDE INTERNAL DASHBOARD */}
-        {shouldShowGuideDashboard && <TourGuideDashboardInternal />}
-        
-        {/* 5. KYC FLOW FOR NEW GUIDES */}
-        {showKYCFlow && (
-          <div className="fixed inset-0 z-50 bg-white">
-            <TourGuideKYC onClose={closeKYCFlow} />
-          </div>
+        {shouldShowGuideDashboard && (
+          <TourGuideDashboardInternal
+            currentUser={currentUser}
+            onLogout={handleLogout}
+            onOpenChat={openDirectChat}
+            onUserUpdate={(updatedUser) => {
+              localStorage.setItem('tcx43_user', JSON.stringify(updatedUser));
+              setCurrentUser(updatedUser);
+              setGuidesFetchAttempt((attempt) => attempt + 1);
+            }}
+          />
         )}
+        {shouldShowAdminDashboard && <AdminPaymentReview />}
 
         {/* 6. CÁCH THỨC HOẠT ĐỘNG */}
         <section id="how-it-works" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 scroll-mt-10">
@@ -443,6 +563,26 @@ export default function App() {
                 <h3 className="font-bold text-3xl text-slate-800">{t.guidesTitle}</h3>
                 <p className="text-slate-500 font-medium">{t.guidesSubtitle}</p>
               </div>
+              {guidesLoadError && (
+                <div role="alert" className="mb-6 flex flex-wrap items-center gap-3 text-sm text-rose-700">
+                  <span>
+                    {language === 'vi'
+                      ? 'Không thể tải dữ liệu từ máy chủ. Vui lòng kiểm tra API và kết nối cơ sở dữ liệu.'
+                      : 'Unable to load guides. Check the API and database connection.'}
+                  </span>
+                  {guidesErrorMessage && <span>({guidesErrorMessage})</span>}
+                  <button
+                    type="button"
+                    onClick={() => setGuidesFetchAttempt((attempt) => attempt + 1)}
+                    disabled={isLoadingGuides}
+                    className="font-bold underline disabled:opacity-50"
+                  >
+                    {isLoadingGuides
+                      ? (language === 'vi' ? 'Đang tải...' : 'Loading...')
+                      : (language === 'vi' ? 'Thử lại' : 'Retry')}
+                  </button>
+                </div>
+              )}
               {selectedTag && (
                 <div className="self-start flex items-center gap-2 bg-emerald-100 text-emerald-800 px-3 py-1.5 rounded-full text-xs font-bold">
                   {t.filtering}: #{selectedTag}
@@ -453,15 +593,34 @@ export default function App() {
               )}
             </div>
   
-            {guides.length === 0 ? (
+            {isLoadingGuides ? (
+              <p role="status" className="rounded-3xl bg-white p-10 text-center text-sm font-medium text-slate-500">
+                {language === 'vi' ? 'Đang tải hướng dẫn viên...' : 'Loading guides...'}
+              </p>
+            ) : guides.length === 0 ? (
               <div className="bg-white rounded-3xl p-16 text-center border border-dashed border-emerald-200">
-                <p className="text-slate-500 font-semibold text-lg">{t.noGuideFound}</p>
-                <button 
-                  onClick={() => { setGuides(INITIAL_GUIDES); setSearchQuery(''); setSelectedTag(''); }} 
-                  className="text-emerald-600 underline font-bold mt-2 hover:text-emerald-700"
-                >
-                  {t.showAllGuides}
-                </button>
+                <p className="text-slate-500 font-semibold text-lg">
+                  {guidesLoadError
+                    ? (language === 'vi' ? 'Không thể tải danh sách hướng dẫn viên.' : 'Unable to load guides.')
+                    : t.noGuideFound}
+                </p>
+                {guidesLoadError ? (
+                  <button
+                    type="button"
+                    onClick={() => setGuidesFetchAttempt((attempt) => attempt + 1)}
+                    className="text-emerald-600 underline font-bold mt-2 hover:text-emerald-700"
+                  >
+                    {language === 'vi' ? 'Thử tải lại' : 'Retry'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => { setGuides(allGuides); setSearchQuery(''); setSelectedTag(''); }}
+                    className="text-emerald-600 underline font-bold mt-2 hover:text-emerald-700"
+                  >
+                    {t.showAllGuides}
+                  </button>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
@@ -532,10 +691,11 @@ export default function App() {
         <BookingModal 
           t={t}
           guide={bookingGuide}
-          onClose={() => setBookingGuide(null)}
+          onClose={() => { setBookingGuide(null); setBookingError(''); }}
           onConfirm={confirmBooking}
           bookingSuccess={bookingSuccess}
           isLoading={isLoading}
+          bookingError={bookingError}
         />
 
         {/* 10. CHATBOX AI TƯ VẤN KHÁCH HÀNG */}
@@ -545,6 +705,12 @@ export default function App() {
           <DirectChatPanel
             guide={activeDirectChatGuide}
             currentUser={currentUser}
+            travelerId={activeChatTravelerId}
+            onBookingCreated={() => setActivityRefreshKey((key) => key + 1)}
+            onRequestLogin={() => {
+              setActiveDirectChatGuide(null);
+              openAuthModal('login');
+            }}
             onClose={() => setActiveDirectChatGuide(null)}
             t={t}
           />

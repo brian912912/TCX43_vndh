@@ -1,12 +1,22 @@
 import axios from 'axios';
 
-// Create axios instance with base configuration
-const api = axios.create({
-  baseURL: process.env.REACT_APP_API_URL || 'http://localhost:5003/api',
+const apiBaseURL = (process.env.REACT_APP_API_URL || 'http://localhost:5003/api').replace(/\/+$/, '');
+const apiOrigin = new URL(apiBaseURL).origin;
+const resolveApiAsset = (value) => (
+  typeof value === 'string' && value.startsWith('/api/')
+    ? `${apiOrigin}${value}`
+    : value
+);
+const apiConfig = {
+  baseURL: apiBaseURL,
   headers: {
     'Content-Type': 'application/json',
   },
-});
+};
+
+// Keep public requests independent of authentication and auth-error redirects.
+const publicApi = axios.create(apiConfig);
+const api = axios.create(apiConfig);
 
 // Request interceptor to add auth token
 api.interceptors.request.use(
@@ -79,6 +89,119 @@ api.interceptors.response.use(
   }
 );
 
+export const getPublicGuides = async () => {
+  const response = await publicApi.get('/v1/guides');
+  const payload = response.data;
+  const guides = Array.isArray(payload)
+    ? payload
+    : payload?.data?.guides || payload?.guides || payload?.data;
+
+  if (!Array.isArray(guides)) {
+    throw new Error('Invalid guides response: expected an array of guides');
+  }
+
+  return guides.map((guide) => ({ ...guide, avatar: resolveApiAsset(guide.avatar) }));
+};
+
+export const getAiChatHistory = async (sessionId) => {
+  try {
+    const response = await publicApi.get(`/v1/ai/chat/${encodeURIComponent(sessionId)}`);
+    return response.data.data.messages;
+  } catch (error) {
+    throw new Error(error.response?.data?.message || error.message);
+  }
+};
+
+export const sendAiChatMessage = async (sessionId, message) => {
+  try {
+    const response = await publicApi.post('/v1/ai/chat', { sessionId, message });
+    return response.data.data;
+  } catch (error) {
+    throw new Error(error.response?.data?.message || error.message);
+  }
+};
+
+export const clearAiChatHistory = async (sessionId) => {
+  try {
+    await publicApi.delete(`/v1/ai/chat/${encodeURIComponent(sessionId)}`);
+  } catch (error) {
+    throw new Error(error.response?.data?.message || error.message);
+  }
+};
+
+export const createBooking = async (booking) => {
+  const response = await api.post('/v1/bookings', booking);
+  return response.data.data;
+};
+
+export const createDepositPayment = async (bookingId) => {
+  const response = await api.post(`/v1/bookings/${bookingId}/deposit`);
+  return response.data.data;
+};
+
+export const createBalancePayment = async (bookingId) => {
+  const response = await api.post(`/v1/bookings/${bookingId}/balance`);
+  return response.data.data;
+};
+
+export const claimManualPayment = async (paymentId) => {
+  const response = await api.post(`/v1/payments/${paymentId}/claim`);
+  return response.data.data;
+};
+
+export const getBooking = async (bookingId) => {
+  const response = await api.get(`/v1/bookings/${bookingId}`);
+  return response.data.data;
+};
+
+export const getMyBookings = async () => {
+  const response = await api.get('/v1/bookings');
+  return response.data.data.bookings;
+};
+
+export const confirmBookingCompletion = async (bookingId) => {
+  const response = await api.post(`/v1/bookings/${bookingId}/completion`);
+  return response.data.data;
+};
+
+export const submitBookingReview = async (bookingId, review) => {
+  const response = await api.post(`/v1/bookings/${bookingId}/reviews`, review);
+  return response.data.data;
+};
+
+export const getChatThreads = async () => {
+  const response = await api.get('/v1/chats');
+  return response.data.data.threads;
+};
+
+export const getDirectMessages = async (guideId, travelerId) => {
+  const response = await api.get(`/v1/chats/${guideId}/messages`, {
+    params: travelerId ? { travelerId } : undefined,
+  });
+  return response.data.data.messages;
+};
+
+export const sendDirectMessage = async (guideId, message, travelerId) => {
+  const response = await api.post(`/v1/chats/${guideId}/messages`, {
+    ...message,
+    ...(travelerId ? { travelerId } : {}),
+  });
+  return response.data.data;
+};
+
+export const acceptDirectOffer = async (guideId, messageId, phone) => {
+  const response = await api.post(
+    `/v1/chats/${encodeURIComponent(guideId)}/offers/${encodeURIComponent(messageId)}/accept`,
+    { phone }
+  );
+  return response.data.data.booking;
+};
+
+export const getGuideWalletSummary = async () => {
+  const response = await api.get('/v1/guides/wallet/summary');
+  return response.data.data;
+};
+
 // Dashboard API
 export const getDashboardStats = async () => {
   const response = await api.get('/v1/guides/dashboard/stats');
@@ -116,12 +239,40 @@ export const updateBookingStatus = async (bookingId, status) => {
 // Profile API
 export const getGuideProfile = async () => {
   const response = await api.get('/v1/guides/profile/me');
-  return response.data;
+  const payload = response.data.data;
+  return {
+    ...payload,
+    profile: { ...payload.profile, avatar: resolveApiAsset(payload.profile.avatar) },
+  };
 };
 
 export const updateGuideProfile = async (profileData) => {
   const response = await api.put('/v1/guides/profile/me', profileData);
   return response.data;
+};
+
+export const uploadGuideAvatar = async (image) => {
+  const response = await api.post('/v1/guides/profile/avatar', image, {
+    headers: { 'Content-Type': image.type },
+  });
+  return { ...response.data.data, avatar: resolveApiAsset(response.data.data.avatar) };
+};
+
+export const getPublicGuideAvailability = async (guideId, month, year) => {
+  const response = await publicApi.get(`/v1/guides/${encodeURIComponent(guideId)}/availability`, {
+    params: { month, year },
+  });
+  return response.data.data.dates;
+};
+
+export const getAdminPendingPayments = async () => {
+  const response = await api.get('/v1/admin/payments/pending');
+  return response.data.data;
+};
+
+export const reviewAdminPayment = async (paymentId, action, note = '') => {
+  const response = await api.post(`/v1/admin/payments/${paymentId}/review`, { action, note });
+  return response.data.data;
 };
 
 export const submitKYC = async (formData) => {

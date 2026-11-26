@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { MessageCircle, X, Send, Trash2, Sparkles } from 'lucide-react';
-
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5003/api';
+import { clearAiChatHistory, getAiChatHistory, sendAiChatMessage } from './services/api';
 
 const QUICK_PROMPTS = [
   'Làm thế nào để tìm hướng dẫn viên?',
@@ -10,33 +9,70 @@ const QUICK_PROMPTS = [
   'Tôi muốn thuê HDV tại TP. Hồ Chí Minh'
 ];
 
+function createWelcomeMessage() {
+  return {
+    id: 'welcome',
+    role: 'model',
+    content: 'Xin chào! Tôi là Trợ lý AI của Global Friend. Tôi có thể giúp gì cho bạn trong việc tìm kiếm hướng dẫn viên, đăng ký tài khoản hay lập kế hoạch chuyến đi hôm nay?',
+    timestamp: new Date().toISOString(),
+  };
+}
+
+function createChatSessionId() {
+  if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (window.crypto?.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    bytes.forEach((_, index) => {
+      bytes[index] = Math.floor(Math.random() * 256);
+    });
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+    .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
+
 export default function Chatbox() {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState(() => {
-    const saved = localStorage.getItem('gf_chat_history');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {
-        console.error('Error parsing chat history:', e);
-      }
+    return [createWelcomeMessage()];
+  });
+  const [sessionId] = useState(() => {
+    let saved = localStorage.getItem('gf_chat_session_id');
+    if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(saved || '')) {
+      saved = createChatSessionId();
+      localStorage.setItem('gf_chat_session_id', saved);
     }
-    return [
-      {
-        id: 'welcome',
-        role: 'model',
-        content: 'Xin chào! Tôi là Trợ lý AI của Global Friend. Tôi có thể giúp gì cho bạn trong việc tìm kiếm hướng dẫn viên, đăng ký tài khoản hay lập kế hoạch chuyến đi hôm nay?',
-        timestamp: new Date().toISOString()
-      }
-    ];
+    return saved;
   });
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(true);
+  const [chatError, setChatError] = useState('');
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
-    localStorage.setItem('gf_chat_history', JSON.stringify(messages));
-  }, [messages]);
+    let isCurrent = true;
+    getAiChatHistory(sessionId)
+      .then((history) => {
+        if (!isCurrent) return;
+        setMessages(history.length > 0
+          ? history.map((message, index) => ({ ...message, id: `${message.timestamp}-${index}` }))
+          : [createWelcomeMessage()]);
+        setChatError('');
+      })
+      .catch((error) => {
+        if (isCurrent) setChatError(error.message || 'Không thể tải lịch sử trò chuyện.');
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoadingHistory(false);
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [sessionId]);
 
   useEffect(() => {
     if (isOpen) {
@@ -63,31 +99,12 @@ export default function Chatbox() {
       timestamp: new Date().toISOString()
     };
 
-    const updatedHistory = [...messages, newUserMessage];
-    setMessages(updatedHistory);
+    setMessages((previous) => [...previous, newUserMessage]);
     setIsLoading(true);
+    setChatError('');
 
     try {
-      // Chuẩn hóa định dạng lịch sử gửi lên backend Express
-      // Backend mong muốn nhận mảng gồm các đối tượng có thuộc tính { role: 'user'|'model', content: 'string' }
-      const apiMessages = updatedHistory.map(msg => ({
-        role: msg.role,
-        content: msg.content
-      }));
-
-      const response = await fetch(`${API_URL}/chat`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ messages: apiMessages })
-      });
-
-      if (!response.ok) {
-        throw new Error('Không thể kết nối với máy chủ AI.');
-      }
-
-      const data = await response.json();
+      const data = await sendAiChatMessage(sessionId, text);
 
       setMessages(prev => [
         ...prev,
@@ -95,22 +112,12 @@ export default function Chatbox() {
           id: `bot-${Date.now()}`,
           role: 'model',
           content: data.reply,
-          isSimulation: data.isSimulation,
           timestamp: new Date().toISOString()
         }
       ]);
     } catch (error) {
       console.error('Chat error:', error);
-      setMessages(prev => [
-        ...prev,
-        {
-          id: `error-${Date.now()}`,
-          role: 'model',
-          content: 'Xin lỗi, tôi đã gặp sự cố kết nối tới máy chủ. Vui lòng kiểm tra lại kết nối mạng hoặc thử lại sau ít phút.',
-          isError: true,
-          timestamp: new Date().toISOString()
-        }
-      ]);
+      setChatError(error.message || 'Không thể kết nối với dịch vụ AI. Vui lòng thử lại sau.');
     } finally {
       setIsLoading(false);
     }
@@ -118,16 +125,14 @@ export default function Chatbox() {
 
   const handleClearChat = () => {
     if (window.confirm('Bạn có chắc chắn muốn xóa lịch sử cuộc trò chuyện này?')) {
-      const initialMessage = [
-        {
-          id: 'welcome',
-          role: 'model',
-          content: 'Xin chào! Tôi là Trợ lý AI của Global Friend. Tôi có thể giúp gì cho bạn trong việc tìm kiếm hướng dẫn viên, đăng ký tài khoản hay lập kế hoạch chuyến đi hôm nay?',
-          timestamp: new Date().toISOString()
-        }
-      ];
-      setMessages(initialMessage);
-      localStorage.setItem('gf_chat_history', JSON.stringify(initialMessage));
+      clearAiChatHistory(sessionId)
+        .then(() => {
+          setMessages([createWelcomeMessage()]);
+          setChatError('');
+        })
+        .catch((error) => {
+          setChatError(error.message || 'Không thể xóa lịch sử trò chuyện.');
+        });
     }
   };
 
@@ -178,8 +183,10 @@ export default function Chatbox() {
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={handleClearChat}
-              className="p-1.5 rounded-full hover:bg-white/10 text-emerald-100 hover:text-white transition duration-200"
+              disabled={isLoading || isLoadingHistory}
+              className="p-1.5 rounded-full hover:bg-white/10 text-emerald-100 hover:text-white transition duration-200 disabled:opacity-50"
               title="Xóa lịch sử chat"
             >
               <Trash2 className="w-4 h-4" />
@@ -210,11 +217,6 @@ export default function Chatbox() {
                   }`}
                 >
                   {msg.content}
-                  {msg.isSimulation && (
-                    <div className="text-[9px] text-slate-400 mt-1 border-t border-slate-100 pt-1 font-mono">
-                      * Chế độ mô phỏng
-                    </div>
-                  )}
                 </div>
                 <span className="text-[9px] text-slate-400/80 mt-1 px-1">
                   {msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
@@ -237,7 +239,7 @@ export default function Chatbox() {
         </div>
 
         {/* Khung gợi ý nhanh */}
-        {messages.length <= 2 && (
+        {messages.length <= 2 && !isLoadingHistory && (
           <div className="px-4 py-2 border-t border-emerald-100 bg-white">
             <p className="text-[10px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">Gợi ý câu hỏi:</p>
             <div className="flex flex-wrap gap-1.5">
@@ -245,7 +247,8 @@ export default function Chatbox() {
                 <button
                   key={i}
                   onClick={() => handleSend(prompt)}
-                  className="text-xs bg-emerald-50/70 hover:bg-emerald-100 text-emerald-700 px-2.5 py-1.5 rounded-xl border border-emerald-100/50 hover:border-emerald-200 transition-all duration-200 text-left font-medium active:scale-95"
+                  disabled={isLoading || isLoadingHistory}
+                  className="text-xs bg-emerald-50/70 hover:bg-emerald-100 text-emerald-700 px-2.5 py-1.5 rounded-xl border border-emerald-100/50 hover:border-emerald-200 transition-all duration-200 text-left font-medium active:scale-95 disabled:opacity-50"
                 >
                   {prompt}
                 </button>
@@ -262,11 +265,16 @@ export default function Chatbox() {
           }}
           className="p-3 bg-white border-t border-emerald-100 flex items-center gap-2"
         >
+          {chatError && (
+            <p role="alert" className="absolute bottom-[68px] left-3 right-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 shadow-sm">
+              {chatError}
+            </p>
+          )}
           <input
             type="text"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
-            disabled={isLoading}
+            disabled={isLoading || isLoadingHistory}
             placeholder="Nhập tin nhắn để tư vấn..."
             className="flex-1 bg-slate-50 border border-slate-100 rounded-xl px-3 py-2.5 text-xs text-slate-700 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:bg-white transition duration-200 font-sans"
           />

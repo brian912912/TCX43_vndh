@@ -3,10 +3,8 @@ import {
   LayoutDashboard, 
   Calendar, 
   CalendarCheck, 
-  Wallet, 
   User, 
   Bell, 
-  Settings, 
   LogOut,
   ToggleLeft,
   ToggleRight,
@@ -25,12 +23,17 @@ import {
 } from 'lucide-react';
 import { Calendar as AntCalendar, Tabs, Table, Tag, Button, message } from 'antd';
 import { getDashboardStats, getAvailability, toggleAvailability, getBookings, updateBookingStatus } from './services/api';
+import GuideProfileEditor from './GuideProfileEditor';
 import { io } from 'socket.io-client';
 
-export default function TourGuideDashboardInternal() {
+const API_ORIGIN = new URL(
+  process.env.REACT_APP_API_URL || 'http://localhost:5003/api'
+).origin;
+
+export default function TourGuideDashboardInternal({ currentUser, onUserUpdate, onLogout, onOpenChat }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [liveReady, setLiveReady] = useState(true);
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState(currentUser?.profileCompleted === false ? 'profile' : 'overview');
   const [bookingStatus, setBookingStatus] = useState('pending');
   
   // Loading states
@@ -38,15 +41,15 @@ export default function TourGuideDashboardInternal() {
   const [loadingAvailability, setLoadingAvailability] = useState(false);
   
   // Availability calendar state
-  const currentMonth = new Date().getMonth() + 1;
-  const currentYear = new Date().getFullYear();
+  const [currentMonth, setCurrentMonth] = useState(new Date().getMonth() + 1);
+  const [currentYear, setCurrentYear] = useState(new Date().getFullYear());
   const [availabilityData, setAvailabilityData] = useState([]);
   const [pendingAvailabilityUpdates, setPendingAvailabilityUpdates] = useState([]);
   
   // API data
   const [metrics, setMetrics] = useState([
     { label: 'New Requests', value: 0, icon: Bell, trend: '' },
-    { label: 'Weekly Earnings', value: '$0', icon: DollarSign, trend: '' },
+    { label: 'Weekly Earnings', value: '0₫', icon: DollarSign, trend: '' },
     { label: 'Average Rating', value: '0.0', icon: Star, trend: '0 reviews' },
     { label: 'Trust Score', value: '0%', icon: ShieldCheck, trend: 'Unverified' }
   ]);
@@ -66,8 +69,9 @@ export default function TourGuideDashboardInternal() {
     
     if (currentGuideId) {
       // Connect to Socket.io server
-      const socketInstance = io('http://localhost:5003', {
+      const socketInstance = io(API_ORIGIN, {
         transports: ['websocket', 'polling'],
+        auth: { token: localStorage.getItem('tcx43_token') },
       });
       
       // Join guide-specific room
@@ -130,7 +134,7 @@ export default function TourGuideDashboardInternal() {
         },
         { 
           label: 'Weekly Earnings', 
-          value: `$${response.data.weeklyEarnings.current}`, 
+          value: `${new Intl.NumberFormat('vi-VN').format(response.data.weeklyEarnings.current)}₫`,
           icon: DollarSign, 
           trend: `${response.data.weeklyEarnings.diffPercentage > 0 ? '+' : ''}${response.data.weeklyEarnings.diffPercentage}% vs last week` 
         },
@@ -196,14 +200,14 @@ export default function TourGuideDashboardInternal() {
     // Optimistic UI update
     const dateStr = date.format('YYYY-MM-DD');
     const existingRecord = availabilityData.find(
-      (record) => new Date(record.date).toISOString().split('T')[0] === dateStr
+      (record) => String(record.date).slice(0, 10) === dateStr
     );
     
     const newStatus = existingRecord?.status === 'available' ? 'unavailable' : 'available';
     
     // Update local state immediately
     const updatedAvailability = availabilityData.map((record) => {
-      const recordDateStr = new Date(record.date).toISOString().split('T')[0];
+      const recordDateStr = String(record.date).slice(0, 10);
       if (recordDateStr === dateStr) {
         return { ...record, status: newStatus };
       }
@@ -250,10 +254,7 @@ export default function TourGuideDashboardInternal() {
     { icon: LayoutDashboard, label: 'Overview', id: 'overview' },
     { icon: Calendar, label: 'Availability Calendar', id: 'calendar' },
     { icon: CalendarCheck, label: 'Bookings', id: 'bookings' },
-    { icon: Wallet, label: 'Wallet & Earnings', id: 'wallet' },
     { icon: User, label: 'Profile & Tour Manager', id: 'profile' },
-    { icon: Bell, label: 'Notifications', id: 'notifications' },
-    { icon: Settings, label: 'Account Settings', id: 'settings' },
   ];
 
   const bookingColumns = [
@@ -307,6 +308,7 @@ export default function TourGuideDashboardInternal() {
       render: (status) => {
         const statusConfig = {
           pending: { color: 'orange', text: 'Pending Confirmation' },
+          awaiting_deposit: { color: 'gold', text: 'Waiting for traveler deposit' },
           upcoming: { color: 'blue', text: 'Upcoming' },
           'in_progress': { color: 'green', text: 'In Progress' },
           completed: { color: 'default', text: 'Completed' },
@@ -338,7 +340,17 @@ export default function TourGuideDashboardInternal() {
               </Button>
             </>
           )}
-          <Button size="small" icon={<MessageSquare size={14} />}>Message</Button>
+          <Button
+            size="small"
+            icon={<MessageSquare size={14} />}
+            onClick={() => onOpenChat?.({
+              id: currentUser?.guideId || currentUser?.id,
+              name: record.touristId?.name || 'Khách du lịch',
+              avatar: '',
+            }, record.touristId?.id)}
+          >
+            Message
+          </Button>
         </div>
       )
     }
@@ -421,7 +433,7 @@ export default function TourGuideDashboardInternal() {
 
         {/* Logout */}
         <div className="p-4 border-t border-slate-200">
-          <button className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-red-50 text-red-600 transition-all duration-200">
+          <button onClick={onLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-red-50 text-red-600 transition-all duration-200">
             <LogOut size={20} className="flex-shrink-0" />
             {!sidebarCollapsed && <span className="text-sm font-medium">Logout</span>}
           </button>
@@ -441,11 +453,13 @@ export default function TourGuideDashboardInternal() {
               </button>
               <div className="flex items-center gap-3 pl-4 border-l border-slate-200">
                 <div className="text-right">
-                  <p className="text-sm font-bold text-slate-900">Mai Hanoi</p>
+                      <p className="text-sm font-bold text-slate-900">{currentUser?.name || 'Hướng dẫn viên'}</p>
                   <p className="text-xs text-slate-500">Tour Guide</p>
                 </div>
                 <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center">
-                  <UserIcon size={20} className="text-slate-600" />
+                      {currentUser?.avatar
+                        ? <img src={currentUser.avatar} alt="" className="h-full w-full rounded-full object-cover" />
+                        : <UserIcon size={20} className="text-slate-600" />}
                 </div>
               </div>
             </div>
@@ -483,6 +497,21 @@ export default function TourGuideDashboardInternal() {
               className="px-6 pt-6"
               items={[
                 {
+                  key: 'overview',
+                  label: (
+                    <span className="flex items-center gap-2 font-semibold">
+                      <LayoutDashboard size={16} />
+                      Overview
+                    </span>
+                  ),
+                  children: (
+                    <div className="pb-6 text-sm leading-6 text-slate-600">
+                      <p>Xin chào {currentUser?.name || 'bạn'}.</p>
+                      <p>Quản lý lịch rảnh, xác nhận đề nghị đặt tour và cập nhật hồ sơ của bạn tại đây.</p>
+                    </div>
+                  ),
+                },
+                {
                   key: 'calendar',
                   label: (
                     <span className="flex items-center gap-2 font-semibold">
@@ -494,7 +523,7 @@ export default function TourGuideDashboardInternal() {
                     <div className="pb-6">
                       <div className="mb-4 flex items-center justify-between">
                         <p className="text-sm text-slate-600">
-                          Click or drag to toggle availability. Green = Available, Gray = Unavailable
+                          Click a date to toggle availability. Green = Available, Gray = Unavailable
                         </p>
                         <div className="flex items-center gap-4 text-xs">
                           <div className="flex items-center gap-2">
@@ -518,10 +547,14 @@ export default function TourGuideDashboardInternal() {
                             className="w-full"
                             selectable
                             onSelect={handleDateClick}
+                            onPanelChange={(date) => {
+                              setCurrentMonth(date.month() + 1);
+                              setCurrentYear(date.year());
+                            }}
                             dateFullCellRender={(date) => {
                               const dateStr = date.format('YYYY-MM-DD');
                               const record = availabilityData.find(
-                                (r) => new Date(r.date).toISOString().split('T')[0] === dateStr
+                                (r) => String(r.date).slice(0, 10) === dateStr
                               );
                               const status = record?.status || 'unavailable';
                               return (
@@ -567,13 +600,29 @@ export default function TourGuideDashboardInternal() {
                       {/* Booking Table */}
                       <Table 
                         columns={bookingColumns}
-                        dataSource={bookings.filter(b => b.status === bookingStatus || bookingStatus === 'pending')}
+                        dataSource={bookings.filter((booking) => (
+                          bookingStatus === 'upcoming'
+                            ? ['upcoming', 'awaiting_deposit'].includes(booking.status)
+                            : booking.status === bookingStatus
+                        ))}
                         rowKey="id"
                         pagination={false}
                         className="booking-table"
                       />
                     </div>
                   )
+                },
+                {
+                  key: 'profile',
+                  label: (
+                    <span className="flex items-center gap-2 font-semibold">
+                      <User size={16} />
+                      Hồ sơ & dịch vụ
+                    </span>
+                  ),
+                  children: (
+                    <GuideProfileEditor currentUser={currentUser} onUserUpdate={onUserUpdate} />
+                  ),
                 }
               ]}
             />

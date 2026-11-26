@@ -71,6 +71,17 @@ export default function AuthModal({
             {/* BIỂU MẪU ĐĂNG NHẬP */}
             {authTab === 'login' && (
               <form onSubmit={onLoginSubmit} className="space-y-4">
+                {process.env.NODE_ENV !== 'production' && (
+                  <div className="rounded-2xl bg-emerald-50 p-3 text-xs leading-5 text-emerald-900">
+                    <strong>Tài khoản thực hành</strong>
+                    <br />
+                    Khách: lan.traveler@example.test
+                    <br />
+                    Guide: anh.guide@example.test
+                    <br />
+                    Mật khẩu chung: Practice123!
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">{t.authEmail}</label>
                   <div className="relative">
@@ -157,9 +168,11 @@ export default function AuthModal({
                     <input 
                       type="password" 
                       required 
+                      minLength={8}
+                      maxLength={72}
                       value={regData.password}
                       onChange={(e) => setRegData({...regData, password: e.target.value})}
-                      placeholder="Mật khẩu tối thiểu 6 ký tự..." 
+                      placeholder="Mật khẩu tối thiểu 8 ký tự..."
                       className="block w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition text-sm font-medium"
                     />
                   </div>
@@ -209,7 +222,9 @@ export default function AuthModal({
                       placeholder="000000" 
                       className="block w-full text-center text-3xl font-extrabold tracking-widest px-4 py-3 bg-slate-50 border-2 border-emerald-200 focus:border-emerald-500 rounded-2xl focus:outline-none transition"
                     />
-                    <p className="text-xs text-center text-slate-400 font-medium">{t.authOtpHint}: <span className="font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">123456</span></p>
+                    <p className="text-xs text-center text-slate-400 font-medium">
+                      Mã chỉ được gửi đến email đã đăng ký và có hiệu lực trong 10 phút.
+                    </p>
                   </div>
   
                   <div className="flex items-center justify-between text-xs font-bold">

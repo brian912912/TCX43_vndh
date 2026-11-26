@@ -1,5 +1,11 @@
 # Getting Started with Create React App
 
+## Local API and marketplace setup
+
+Install the API dependencies once with `npm --prefix backend install`. Copy `backend/.env.example` to `backend/.env` and configure MongoDB Atlas, a private `JWT_SECRET`, SMTP, owner admin credentials, and the receiving bank account for locally generated VietQR. Set `GEMINI_API_KEY` to enable AI chat. Keep every credential in the backend environment and allow the backend host in Atlas Network Access. Start the API with `npm run backend:dev` and the React app with `npm start` in separate terminals.
+
+The local API seeds demo traveler and guide accounts automatically; credentials are shown in the development login dialog and in [backend/README.md](./backend/README.md). Travelers request a booking first; guides confirm the schedule before the traveler can pay the 50% deposit. Deposits and remaining balances use locally generated VietQR and stay unconfirmed until the admin checks the bank statement. Never put MongoDB, SMTP, owner, or bank credentials in React environment variables.
+
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
 
 ## Available Scripts
