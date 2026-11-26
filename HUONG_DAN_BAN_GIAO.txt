@@ -1,0 +1,137 @@
+HƯỚNG DẪN KẾT NỐI DATABASE VÀ CÁC VIỆC CẦN HOÀN THIỆN
+Dự án: Global Friend
+
+1. SƠ ĐỒ KẾT NỐI
+
+Trình duyệt (React) -> API backend (Node.js) -> MongoDB Atlas
+
+Không kết nối React trực tiếp đến MongoDB. Trình duyệt là nơi công khai; nếu
+nhúng MONGODB_URI hoặc mật khẩu database vào frontend thì người dùng có thể đọc
+được và truy cập database. Chỉ backend được giữ các thông tin bí mật.
+
+2. TẠO MONGODB ATLAS
+
+1) Tạo tài khoản MongoDB Atlas, project và cluster.
+2) Trong Database Access, tạo database user chỉ có quyền readWrite trên
+   database global_friend. Dùng mật khẩu riêng, không dùng lại mật khẩu cá nhân.
+3) Trong Network Access, cho phép IP của máy chạy backend. Khi deploy, thêm IP
+   outbound của dịch vụ hosting backend. Chỉ dùng 0.0.0.0/0 nếu bắt buộc và đã
+   hiểu rủi ro; không xem đây là cấu hình an toàn mặc định.
+4) Lấy connection string MongoDB (mongodb+srv://...). Nếu mật khẩu có ký tự
+   đặc biệt, URL-encode mật khẩu trước khi đưa vào URI.
+5) Backend tạo collections và indexes khi khởi động. Dùng API để ghi dữ liệu;
+   không nhúng URI vào React.
+
+3. CHẠY TRÊN MÁY LOCAL
+
+Cần Node.js 22 trở lên. Tại thư mục gốc repository, chạy PowerShell:
+
+  Copy-Item .\backend\.env.example .\backend\.env
+  npm install
+  npm --prefix .\backend install
+
+Mở backend\.env và điền các giá trị cần thiết. Ví dụ:
+
+  MONGODB_URI=mongodb+srv://<db-user>:<encoded-password>@<cluster-host>/global_friend?retryWrites=true&w=majority
+  MONGODB_DB_NAME=global_friend
+  JWT_SECRET=<chuoi-ngau-nhien-dai-va-kho-doan>
+  FRONTEND_URL=http://localhost:3000
+  SEED_DEMO_DATA=true
+
+Không dùng nguyên các giá trị mẫu có dấu ngoặc nhọn. Không gửi file backend\.env
+lên GitHub, không gửi mật khẩu/key qua chat. File backend\.gitignore đã bỏ qua
+.env; chỉ commit backend\.env.example với giá trị mẫu trống.
+
+Mở terminal thứ nhất:
+
+  npm run backend:dev
+
+Mở terminal thứ hai:
+
+  npm start
+
+Kiểm tra API tại:
+
+  http://localhost:5003/api/health
+
+Health check phải báo API và MongoDB kết nối được. Danh sách guide công khai:
+
+  http://localhost:5003/api/v1/guides
+
+Dữ liệu demo chỉ phục vụ phát triển, không dùng làm dữ liệu guide thật.
+
+4. DEPLOY LÊN INTERNET
+
+Cần deploy backend và frontend thành hai dịch vụ:
+
+A. Backend
+
+- Dùng Node.js 22 trở lên, thư mục deploy là backend.
+- Lệnh cài đặt: npm install
+- Lệnh chạy: npm start
+- Đặt environment variables trong trang quản lý của hosting backend, không
+  upload file .env:
+    PORT (nếu hosting tự cấp thì để hosting cấp)
+    NODE_ENV=production
+    MONGODB_URI
+    MONGODB_DB_NAME=global_friend
+    JWT_SECRET
+    FRONTEND_URL=https://<domain-frontend>
+    SEED_DEMO_DATA=false
+    GEMINI_API_KEY (bật AI chat)
+    SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS, SMTP_FROM (gửi OTP)
+    OWNER_EMAIL, OWNER_PASSWORD, OWNER_NAME (admin duyệt chuyển khoản)
+    PAYMENT_BANK_BIN, PAYMENT_ACCOUNT_NUMBER, PAYMENT_ACCOUNT_NAME (tạo VietQR)
+- Thêm IP outbound của backend vào MongoDB Atlas Network Access.
+- Kiểm tra GET https://<domain-backend>/api/health trước khi cấu hình frontend.
+- Nếu frontend có nhiều domain, có thể dùng CORS_ORIGINS với các origin cách
+  nhau bằng dấu phẩy; chỉ cho phép các domain mình quản lý.
+
+B. Frontend
+
+- Deploy thư mục gốc của repository.
+- Lệnh build: npm run build
+- Thư mục output: build
+- Đặt biến môi trường lúc build:
+    REACT_APP_API_URL=https://<domain-backend>/api
+- Build/deploy lại frontend sau khi sửa REACT_APP_API_URL. Đây là URL công khai
+  của API, không phải MongoDB URI hay key bí mật.
+
+5. CÁC THÔNG TIN CẤU HÌNH CẦN NHỚ
+
+- MongoDB URI, JWT_SECRET, SMTP_PASS, GEMINI_API_KEY, OWNER_PASSWORD và thông
+  tin ngân hàng chỉ được đặt ở backend hosting.
+- REACT_APP_API_URL nằm trong frontend build nên người dùng có thể nhìn thấy;
+  chỉ đặt URL API công khai ở đây.
+- SMTP chưa cấu hình thì đăng ký OTP thật sẽ không hoạt động.
+- GEMINI_API_KEY chưa cấu hình thì AI chat không thể gọi Gemini.
+- Thông tin PAYMENT_* chỉ dùng để tạo mã VietQR. Nút "đã chuyển khoản" không
+  tự xác nhận giao dịch.
+- Xem backend\README.md và backend\.env.example để biết đủ biến môi trường và
+  tài khoản demo local. Không dùng tài khoản demo trên production.
+
+6. CÁC VIỆC CÒN LẠI CẦN LÀM
+
+[ ] Tạo Atlas production, deploy backend/frontend và kiểm thử kết nối thật.
+[ ] Cấu hình và test SMTP OTP, Gemini, VietQR và tài khoản admin trên hosting.
+[ ] Kiểm thử đăng ký/đăng nhập hai vai trò, cập nhật profile, upload ảnh GridFS,
+    lịch rảnh, tìm kiếm, chat, đề nghị giá, booking và QR.
+[ ] Thay dữ liệu guide minh họa bằng profile thật đã xác minh; tắt seed demo
+    trên production.
+[ ] Chính sách hủy booking và hoàn tiền: thống nhất thời hạn, số tiền hoàn và
+    bên chịu phí trước khi code luồng hủy/hoàn.
+[ ] Đối soát thanh toán: hiện tại admin tự kiểm tra tài khoản ngân hàng rồi
+    duyệt/từ chối thủ công. Chưa có API ngân hàng/webhook tự động.
+[ ] Chi trả guide: hiện có ghi nhận ledger thu nhập, chưa tự động chuyển tiền
+    cho guide hoặc hoàn tất quy trình payout và đối soát.
+[ ] Chạy end-to-end trên production, thêm sao lưu MongoDB, log/cảnh báo lỗi,
+    HTTPS và kiểm tra quyền admin trước khi mở cho người dùng thật.
+
+CÁC LỆNH KIỂM TRA TRƯỚC KHI GIAO
+
+  npm run backend:test
+  npm test -- --watchAll=false
+  npm run build
+
+Tài liệu này không chứa credentials. Mọi credentials thật phải được nhập trực
+tiếp vào secret/environment settings của hosting và không được commit lên Git.
